@@ -1,4 +1,4 @@
-import { createTimetableFeature, defaultTimetable, normalizeTimetable } from './timetable.js?v=2.131';
+import { createTimetableFeature, defaultTimetable, normalizeTimetable } from './timetable.js?v=2.133';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
 import {
   getAuth, setPersistence, browserLocalPersistence, onAuthStateChanged,
@@ -91,7 +91,7 @@ function normalizeHeaderGoalColors(raw,goalCount){
 }
 
 const defaultState = () => ({
-  version: '2.131',
+  version: '2.133',
   calendars: [
     {id:'work',name:'아도라블',color:'#bfe8c9',order:1,period:'오전',capacity:5,capacityUnknown:false,capacityByDay:Object.fromEntries([0,1,2,3,4,5,6].map(d=>[d,{hours:d===0||d===6?0:5,unknown:false}])),parentId:''},
     {id:'personal',name:'개인업무',color:'#d9d9d9',order:2,period:'오후',capacity:3,capacityUnknown:false,capacityByDay:Object.fromEntries([0,1,2,3,4,5,6].map(d=>[d,{hours:d===0||d===6?0:3,unknown:false}])),parentId:''},
@@ -390,7 +390,7 @@ function normalizeState(raw){
     }
   });
   return {
-    version: '2.131',
+    version: '2.133',
     calendars,
     timetable: normalizeTimetable(s.timetable),
     trash: Array.isArray(s.trash) ? s.trash.filter(x=>x && x.id && x.type && x.title && x.deletedAt).slice(0,50).map(x=>({...x})) : [],
@@ -465,7 +465,14 @@ function normalizeState(raw){
       imports:Array.isArray(v.imports)?v.imports.filter(x=>x&&typeof x.key==='string').map(x=>({key:String(x.key),title:String(x.title||'')})):[],
       custom:Array.isArray(v.custom)?v.custom.filter(x=>x&&x.id&&x.title).map(x=>({id:String(x.id),title:String(x.title),done:!!x.done,originDate:String(x.originDate||''),movedTo:String(x.movedTo||'')})):[],
       movedOut:Array.isArray(v.movedOut)?v.movedOut.filter(x=>x&&x.key&&x.toDate).map(x=>({key:String(x.key),toDate:String(x.toDate),title:String(x.title||''),daily:!!x.daily,group:['daily','weekly','monthly','payment','extra'].includes(x.group)?x.group:(x.daily?'daily':'extra'),eventId:String(x.eventId||'')})) :[],
-      freeText:String(v.freeText||'')
+      freeText:String(v.freeText||''),
+      // v2.133: 날짜와 업무 박스별 사용자 지정 순서. 기존 업무/반복/완료 데이터와 독립적.
+      taskOrder:(v.taskOrder && typeof v.taskOrder==='object' && !Array.isArray(v.taskOrder))
+        ?Object.fromEntries(['payment','daily','weekly','monthly','extra'].map(group=>[
+          group,Array.isArray(v.taskOrder[group])
+            ?[...new Set(v.taskOrder[group].filter(key=>typeof key==='string'&&key.length<=260))].slice(0,500)
+            :[]
+        ])) : {}
     }])) : {},
     diary: s.diary && typeof s.diary === 'object' ? s.diary : {},
     actualWork: (s.actualWork && typeof s.actualWork==='object') ? Object.fromEntries(Object.entries(s.actualWork).map(([date,rows])=>[
@@ -4367,12 +4374,13 @@ const workMemoDateValid=x=>/^\d{4}-\d{2}-\d{2}$/.test(String(x||''));
 const workMemoShortDate=x=>workMemoDateValid(x)?`${Number(x.slice(5,7))}/${Number(x.slice(8,10))}`:'';
 function workMemoDay(date){
   state.workMemos=state.workMemos&&typeof state.workMemos==='object'?state.workMemos:{};
-  if(!state.workMemos[date]) state.workMemos[date]={imports:[],custom:[],movedOut:[],freeText:''};
+  if(!state.workMemos[date]) state.workMemos[date]={imports:[],custom:[],movedOut:[],freeText:'',taskOrder:{}};
   const x=state.workMemos[date];
   x.imports=Array.isArray(x.imports)?x.imports:[];
   x.custom=Array.isArray(x.custom)?x.custom:[];
   x.movedOut=Array.isArray(x.movedOut)?x.movedOut:[];
   x.freeText=String(x.freeText||'');
+  x.taskOrder=x.taskOrder&&typeof x.taskOrder==='object'&&!Array.isArray(x.taskOrder)?x.taskOrder:{};
   return x;
 }
 function adorableRoot(){
@@ -4499,7 +4507,41 @@ function workMemoTasks(date,includeAll=false){
     const key=`custom|${x.id}`;
     if(!seen.has(key)){seen.add(key);rows.push({key,kind:'extra',custom:x,title:x.title,done:!!x.done,skipped:false,originDate:x.originDate||'',sourceDate:date});}
   }
-  return rows;
+  // v2.133 · 날짜별/박스별 순서만 변경합니다. 원본 이벤트/반복회차/달력 순서는 보존합니다.
+  const orders=note.taskOrder||{};
+  const orderedByKind=new Map();
+  for(const [kind] of WM_GROUPS){
+    const groupRows=rows.filter(row=>row.kind===kind);
+    const saved=Array.isArray(orders[kind])?orders[kind]:[];
+    groupRows.sort((a,b)=>{
+      const ai=saved.indexOf(a.key),bi=saved.indexOf(b.key);
+      return ai<0&&bi<0?0:ai<0?1:bi<0?-1:ai-bi;
+    });
+    orderedByKind.set(kind,groupRows);
+  }
+  // 종류별 항목만 정렬하고 종류가 섞인 원래 데이터 위치는 그대로 유지.
+  const offsets=new Map();
+  return rows.map(row=>{
+    const items=orderedByKind.get(row.kind);
+    if(!items)return row;
+    const i=offsets.get(row.kind)||0;
+    offsets.set(row.kind,i+1);
+    return items[i];
+  });
+}
+function wmCommitTaskReorder(date,kind,sourceKey,targetKey,after=false){
+  if(!workMemoDateValid(date)||!WM_GROUPS.some(([g])=>g===kind)||sourceKey===targetKey)return false;
+  const rows=workMemoTasks(date).filter(row=>row.kind===kind);
+  const keys=rows.map(row=>row.key);
+  if(!keys.includes(sourceKey)||!keys.includes(targetKey))return false;
+  const before=keys.join('\u001f');
+  keys.splice(keys.indexOf(sourceKey),1);
+  const targetIndex=keys.indexOf(targetKey);
+  keys.splice(targetIndex+(after?1:0),0,sourceKey);
+  if(before===keys.join('\u001f'))return false;
+  workMemoDay(date).taskOrder[kind]=keys;
+  save();
+  return true;
 }
 function workMemoSave(){save();}
 function workMemoStats(rows,moved=0){
@@ -4805,7 +4847,7 @@ function workMemoTaskMarkup(row,date){
   const noCheck=(!!row.e?.kind && row.e.kind==='anniversary')||skipped;
   const subtasks=workMemoSubtasksMarkup(row);
   const moveable=!done&&!skipped&&!!(row.e||row.custom);
-  return `<div class="wmTask ${done?'done':''} ${skipped?'skipped':''} ${subtasks?'wmTaskWithSubtasks':''}" data-wm-task="${esc(row.key)}" data-wm-kind="${kind}" ${moveable?'draggable="true" title="다른 날짜 칸으로 끌어서 이동"':''}><label><input type="checkbox" data-wm-check="${esc(row.key)}" ${done?'checked':''} ${noCheck?'disabled':''}>${workMemoStarMarkup(row)}<span class="wmTaskLabel">${esc(row.title)}${label}</span>${skipped?'<span class="wmSkippedMark">안 함</span>':''}</label>${type&&row.kind!=='daily'&&row.kind!=='payment'?`<small>${esc(type)}</small>`:''}${row.e&&canSkipEvent(row.e)?`<button type="button" class="wmSkipAction ${skipped?'active':''}" data-wm-skip="${esc(row.key)}" aria-label="${skipped?'미완료로 되돌리기':'안 함으로 기록'}" title="${skipped?'미완료로 되돌리기':'안 함으로 기록 · 삭제되지 않음'}">${skipped?'↶':'×'}</button>`:''}<button type="button" class="wmTaskEditBtn" data-wm-edit="${esc(row.key)}" title="수정 · 삭제" aria-label="${esc(row.title)} 수정 또는 삭제">✎</button>${moveable?`<button type="button" class="wmTaskMobileMove" data-wm-direct-date-toggle="${esc(row.key)}" aria-label="다른 날짜로 이동" title="날짜 이동">↗</button><span class="wmTaskDirectDateTools" hidden><input type="date" value="${date}" aria-label="이동할 날짜"><button type="button" data-wm-direct-date-move="${esc(row.key)}">이동</button></span>`:''}${subtasks}</div>`;
+  return `<div class="wmTask ${done?'done':''} ${skipped?'skipped':''} ${subtasks?'wmTaskWithSubtasks':''}" data-wm-task="${esc(row.key)}" data-wm-kind="${kind}" draggable="true" title="같은 업무 박스 안에서 위아래 드래그로 우선순위 변경${moveable?' · 다른 날짜로도 이동 가능':''}"><label><input type="checkbox" data-wm-check="${esc(row.key)}" ${done?'checked':''} ${noCheck?'disabled':''}>${workMemoStarMarkup(row)}<span class="wmTaskLabel">${esc(row.title)}${label}</span>${skipped?'<span class="wmSkippedMark">안 함</span>':''}</label>${type&&row.kind!=='daily'&&row.kind!=='payment'?`<small>${esc(type)}</small>`:''}${row.e&&canSkipEvent(row.e)?`<button type="button" class="wmSkipAction ${skipped?'active':''}" data-wm-skip="${esc(row.key)}" aria-label="${skipped?'미완료로 되돌리기':'안 함으로 기록'}" title="${skipped?'미완료로 되돌리기':'안 함으로 기록 · 삭제되지 않음'}">${skipped?'↶':'×'}</button>`:''}<button type="button" class="wmTaskEditBtn" data-wm-edit="${esc(row.key)}" title="수정 · 삭제" aria-label="${esc(row.title)} 수정 또는 삭제">✎</button>${moveable?`<button type="button" class="wmTaskMobileMove" data-wm-direct-date-toggle="${esc(row.key)}" aria-label="다른 날짜로 이동" title="날짜 이동">↗</button><span class="wmTaskDirectDateTools" hidden><input type="date" value="${date}" aria-label="이동할 날짜"><button type="button" data-wm-direct-date-move="${esc(row.key)}">이동</button></span>`:''}${subtasks}</div>`;
 }
 function workMemoMissedTasks(date){
   const previous=ds(add(parse(date),-1)),note=workMemoDay(previous);
@@ -5124,9 +5166,11 @@ function initWorkMemo(){
     // 선택한 날짜가 있다면 날짜 수는 화면 너비와 무관합니다.
     if(workMemoVisible && !wmSelectedBoardDates?.length && workMemoBoardDays()!==Number($('#wmBoard')?.style.getPropertyValue('--wm-columns')||0))renderWorkMemoPanel();
   });
+  // v2.133 · 같은 날/같은 박스에서는 순서 변경, 다른 날에는 기존 날짜 이동.
   const wmClearDragHighlight=()=>{
     wmDraggedTask=null;
-    panel?.querySelectorAll('.wmDayCard.wmDropTarget,.wmTask.wmDragging').forEach(el=>el.classList.remove('wmDropTarget','wmDragging'));
+    panel?.querySelectorAll('.wmDayCard.wmDropTarget,.wmTask.wmDragging,.wmTask.wmSortBefore,.wmTask.wmSortAfter')
+      .forEach(el=>el.classList.remove('wmDropTarget','wmDragging','wmSortBefore','wmSortAfter'));
     document.body.classList.remove('wmBoardDragging');
   };
   panel?.addEventListener('pointerdown',e=>{
@@ -5137,27 +5181,47 @@ function initWorkMemo(){
     if(!task||wmDragPointerStartedOnControl){e.preventDefault();return;}
     const date=task.closest('.wmDayCard')?.dataset.wmDate;
     const row=date?workMemoTasks(date).find(x=>x.key===task.dataset.wmTask):null;
-    if(!row||row.done||row.skipped){e.preventDefault();return;}
-    wmDraggedTask={key:row.key,sourceDate:date};
+    if(!row){e.preventDefault();return;}
+    // 완료/안 함도 같은 그룹 내 순서 변경 가능하지만 다른 날짜 이동은 차단합니다.
+    wmDraggedTask={key:row.key,sourceDate:date,kind:row.kind,canMove:!row.done&&!row.skipped};
     e.dataTransfer.effectAllowed='move';
     try{e.dataTransfer.setData('text/plain',`work-memo:${date}:${row.key}`);}catch(_err){}
     task.classList.add('wmDragging');document.body.classList.add('wmBoardDragging');
   });
   panel?.addEventListener('dragover',e=>{
     if(!wmDraggedTask)return;
-    const target=e.target.closest('.wmDayCard[data-wm-date]');
-    panel.querySelectorAll('.wmDayCard.wmDropTarget').forEach(el=>{if(el!==target)el.classList.remove('wmDropTarget');});
-    if(!target||target.dataset.wmDate===wmDraggedTask.sourceDate)return;
-    e.preventDefault();e.dataTransfer.dropEffect='move';target.classList.add('wmDropTarget');
+    const card=e.target.closest('.wmDayCard[data-wm-date]');
+    const sameDate=card?.dataset.wmDate===wmDraggedTask.sourceDate;
+    const task=e.target.closest('.wmTask[data-wm-task]');
+    const sameGroup=!!(sameDate&&task&&task.dataset.wmKind===wmDraggedTask.kind&&task.dataset.wmTask!==wmDraggedTask.key);
+    panel.querySelectorAll('.wmTask.wmSortBefore,.wmTask.wmSortAfter').forEach(el=>el.classList.remove('wmSortBefore','wmSortAfter'));
+    panel.querySelectorAll('.wmDayCard.wmDropTarget').forEach(el=>{if(el!==card)el.classList.remove('wmDropTarget');});
+    if(sameGroup){
+      e.preventDefault();e.dataTransfer.dropEffect='move';
+      task.classList.add(e.clientY>task.getBoundingClientRect().top+task.getBoundingClientRect().height/2?'wmSortAfter':'wmSortBefore');
+      return;
+    }
+    if(!card||sameDate||!wmDraggedTask.canMove)return;
+    e.preventDefault();e.dataTransfer.dropEffect='move';card.classList.add('wmDropTarget');
   });
   panel?.addEventListener('drop',e=>{
     if(!wmDraggedTask)return;
-    const target=e.target.closest('.wmDayCard[data-wm-date]');
-    const drag=wmDraggedTask;wmClearDragHighlight();
-    if(!target||target.dataset.wmDate===drag.sourceDate)return;
+    const card=e.target.closest('.wmDayCard[data-wm-date]');
+    const task=e.target.closest('.wmTask[data-wm-task]');
+    const drag=wmDraggedTask;
+    const sameDate=card?.dataset.wmDate===drag.sourceDate;
+    const sameGroup=!!(sameDate&&task&&task.dataset.wmKind===drag.kind&&task.dataset.wmTask!==drag.key);
+    const after=sameGroup&&e.clientY>task.getBoundingClientRect().top+task.getBoundingClientRect().height/2;
+    wmClearDragHighlight();
+    if(sameGroup){
+      e.preventDefault();e.stopPropagation();
+      wmCommitTaskReorder(drag.sourceDate,drag.kind,drag.key,task.dataset.wmTask,after);
+      return;
+    }
+    if(!card||sameDate||!drag.canMove)return;
     e.preventDefault();e.stopPropagation();
     const row=workMemoTasks(drag.sourceDate).find(x=>x.key===drag.key);
-    if(row)workMemoMoveRow(row,target.dataset.wmDate);
+    if(row)workMemoMoveRow(row,card.dataset.wmDate);
   });
   panel?.addEventListener('dragend',wmClearDragHighlight);
   panel?.addEventListener('change',e=>{
@@ -7197,7 +7261,7 @@ function downloadBackup(){
   const now=new Date();
   const payload={
     type:'my-calendar-backup',
-    appVersion:'2.131',
+    appVersion:'2.133',
     exportedAt:now.toISOString(),
     accountEmail:currentUser.email||'',
     state

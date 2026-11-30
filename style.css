@@ -4573,3 +4573,9 @@ body:not(.todayWorkPopup) #headerGoalsHighlight .headerGoalRow .headerGoalLine,
 .wmPopupTask.skipped .wmPopupTaskMain>span{
   text-decoration:none!important;
 }
+
+/* v2.133 · 손잡이 없이 업무 항목 자체를 드래그하여 정렬 (완료/안 함도 순서 변경 가능). */
+.wmPanel .wmTask.wmSortBefore{box-shadow:inset 0 3px 0 #7063e9!important}
+.wmPanel .wmTask.wmSortAfter{box-shadow:inset 0 -3px 0 #7063e9!important}
+/* 개별 조작 버튼은 드래그하지 않고 기존 클릭 동작 유지 */
+.wmPanel .wmTask button,.wmPanel .wmTask input,.wmPanel .wmTask summary{cursor:pointer}
