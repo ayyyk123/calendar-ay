@@ -1,4 +1,4 @@
-import { createTimetableFeature, defaultTimetable, normalizeTimetable } from './timetable.js?v=2.130';
+import { createTimetableFeature, defaultTimetable, normalizeTimetable } from './timetable.js?v=2.131';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
 import {
   getAuth, setPersistence, browserLocalPersistence, onAuthStateChanged,
@@ -91,7 +91,7 @@ function normalizeHeaderGoalColors(raw,goalCount){
 }
 
 const defaultState = () => ({
-  version: '2.130',
+  version: '2.131',
   calendars: [
     {id:'work',name:'아도라블',color:'#bfe8c9',order:1,period:'오전',capacity:5,capacityUnknown:false,capacityByDay:Object.fromEntries([0,1,2,3,4,5,6].map(d=>[d,{hours:d===0||d===6?0:5,unknown:false}])),parentId:''},
     {id:'personal',name:'개인업무',color:'#d9d9d9',order:2,period:'오후',capacity:3,capacityUnknown:false,capacityByDay:Object.fromEntries([0,1,2,3,4,5,6].map(d=>[d,{hours:d===0||d===6?0:3,unknown:false}])),parentId:''},
@@ -390,7 +390,7 @@ function normalizeState(raw){
     }
   });
   return {
-    version: '2.130',
+    version: '2.131',
     calendars,
     timetable: normalizeTimetable(s.timetable),
     trash: Array.isArray(s.trash) ? s.trash.filter(x=>x && x.id && x.type && x.title && x.deletedAt).slice(0,50).map(x=>({...x})) : [],
@@ -4647,11 +4647,14 @@ function compactDailyEventsInCalendar(){
     const statsWithMoved=workMemoStats(visible,moved.length);
     const label=statsWithMoved.label;
     const complete=statsWithMoved.complete;
+    // When every task is marked "안 함", dim the group without marking it completed.
+    // This remains a presentation-only status: completion statistics stay unchanged.
+    const skippedOnly=statsWithMoved.total===0 && statsWithMoved.skipped>0;
     const name=WM_GROUPS.find(x=>x[0]===kind)?.[1]||'업무';
     // 이름과 숫자는 서로 다른 동작: 이름은 해당 날짜의 업무 화면, 숫자는 상세 팝업.
     // button 안에 button을 중첩하지 않도록 묶음 컨테이너는 div로 구성합니다.
     const summary=document.createElement('div');
-    summary.className=`dailySummaryBtn wmGroupSummary wmGroup-${kind} ${complete?'completed':'pending'}`;
+    summary.className=`dailySummaryBtn wmGroupSummary wmGroup-${kind} ${skippedOnly?'skippedOnly':complete?'completed':'pending'}`;
     summary.dataset.dailySummary=date;summary.dataset.workGroup=kind;
     summary.innerHTML=`<button type="button" class="wmGroupNameBtn" data-wm-summary-open="${esc(date)}" title="${esc(name)} · ${esc(date)} 업무 화면으로 이동"><i class="wmGroupMark" aria-hidden="true">${complete?'✓':'○'}</i><span>${esc(name)}</span></button><button type="button" class="wmGroupCountBtn" data-wm-summary-list="${esc(date)}" title="${esc(name)} ${esc(label)} · 상세 목록 열기">${esc(label)}</button>`;
     const first=rows[0].node;
@@ -4684,9 +4687,10 @@ function compactDailyEventsInCalendar(){
         if(!rows.length)continue;
         const moved=workMemoActiveMovedOut(date).filter(x=>(x.group||(x.daily?'daily':'extra'))===kind).length;
         const stats=workMemoStats(rows,moved),complete=stats.complete;
+        const skippedOnly=stats.total===0 && stats.skipped>0;
         const label=stats.label;
         const sum=document.createElement('div');
-        sum.className=`dailySummaryBtn wmGroupSummary wmGroup-${kind} ${complete?'completed':'pending'}`;
+        sum.className=`dailySummaryBtn wmGroupSummary wmGroup-${kind} ${skippedOnly?'skippedOnly':complete?'completed':'pending'}`;
         sum.dataset.dailySummary=date;sum.dataset.workGroup=kind;
         sum.innerHTML=`<button type="button" class="wmGroupNameBtn" data-wm-summary-open="${esc(date)}" title="${esc(name)} 업무 화면으로 이동"><i class="wmGroupMark" aria-hidden="true">${complete?'✓':'○'}</i><span>${esc(name)}</span></button><button type="button" class="wmGroupCountBtn" data-wm-summary-list="${esc(date)}" title="${esc(name)} 상세 목록">${esc(label)}</button>`;
         let host=null;
@@ -7193,7 +7197,7 @@ function downloadBackup(){
   const now=new Date();
   const payload={
     type:'my-calendar-backup',
-    appVersion:'2.130',
+    appVersion:'2.131',
     exportedAt:now.toISOString(),
     accountEmail:currentUser.email||'',
     state

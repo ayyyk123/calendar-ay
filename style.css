@@ -4551,3 +4551,25 @@ body:not(.todayWorkPopup) #headerGoalsHighlight .headerGoalRow .headerGoalLine,
   .wmPanel .wmDateSelectionPanel{padding:9px;max-height:245px}
   .wmPanel .wmBoard.wmCustomDates{grid-template-columns:repeat(var(--wm-columns,3),minmax(245px,1fr));}
 }
+
+/* v2.131 — "안 함" 업무만 남은 달력 묶음: 완료와 같은 흐림 효과,
+   하지만 실제로 완료한 것은 아니므로 취소선은 표시하지 않습니다. */
+.dailySummaryBtn.wmGroupSummary.skippedOnly{
+  opacity:.55!important;
+  filter:grayscale(.8)!important;
+  background:#f3f4f5!important;
+  color:#9099a4!important;
+  border-color:#d8dce0!important;
+  border-left-color:#c5cbd2!important;
+}
+.dailySummaryBtn.wmGroupSummary.skippedOnly .wmGroupNameBtn>span{
+  text-decoration:none!important;
+}
+.dailySummaryBtn.wmGroupSummary.skippedOnly .wmGroupMark{
+  color:#8b969f!important;
+}
+/* 개별 "안 함" 업무도 완료 취소선 규칙과 무관하게 흐림만 유지 */
+.wmTask.skipped .wmTaskLabel,
+.wmPopupTask.skipped .wmPopupTaskMain>span{
+  text-decoration:none!important;
+}
