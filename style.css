@@ -4574,8 +4574,15 @@ body:not(.todayWorkPopup) #headerGoalsHighlight .headerGoalRow .headerGoalLine,
   text-decoration:none!important;
 }
 
-/* v2.133 · 손잡이 없이 업무 항목 자체를 드래그하여 정렬 (완료/안 함도 순서 변경 가능). */
+/* v2.134 · 손잡이 없이 업무 항목 자체를 드래그하여 정렬 (완료/안 함도 순서 변경 가능). */
 .wmPanel .wmTask.wmSortBefore{box-shadow:inset 0 3px 0 #7063e9!important}
 .wmPanel .wmTask.wmSortAfter{box-shadow:inset 0 -3px 0 #7063e9!important}
 /* 개별 조작 버튼은 드래그하지 않고 기존 클릭 동작 유지 */
 .wmPanel .wmTask button,.wmPanel .wmTask input,.wmPanel .wmTask summary{cursor:pointer}
+
+/* v2.134: 손잡이 없는 PC/아이폰 업무 드래그. 평소 모바일 세로 스크롤은 유지합니다. */
+.wmPanel .wmTask[data-wm-task]{cursor:grab;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.wmPanel .wmTask.wmDragging{opacity:.55;cursor:grabbing}
+body.wmBoardPointerSorting,body.wmBoardPointerSorting *{user-select:none!important;-webkit-user-select:none!important;cursor:grabbing!important}
+.wmPanel .wmTask.wmSortBefore{box-shadow:inset 0 3px 0 #7063e9!important}
+.wmPanel .wmTask.wmSortAfter{box-shadow:inset 0 -3px 0 #7063e9!important}
