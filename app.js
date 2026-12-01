@@ -1,4 +1,6 @@
-import { createTimetableFeature, defaultTimetable, normalizeTimetable } from './timetable.js?v=2.135';
+import { createTimetableFeature, defaultTimetable, normalizeTimetable } from './timetable.js?v=2.136';
+import { mergeCalendarStates } from './sync-merge.js?v=2.136';
+import { readConfirmedBase, storeConfirmedBase } from './sync-baseline.js?v=2.136';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
 import {
   getAuth, setPersistence, browserLocalPersistence, onAuthStateChanged,
@@ -91,7 +93,7 @@ function normalizeHeaderGoalColors(raw,goalCount){
 }
 
 const defaultState = () => ({
-  version: '2.135',
+  version: '2.136',
   calendars: [
     {id:'work',name:'아도라블',color:'#bfe8c9',order:1,period:'오전',capacity:5,capacityUnknown:false,capacityByDay:Object.fromEntries([0,1,2,3,4,5,6].map(d=>[d,{hours:d===0||d===6?0:5,unknown:false}])),parentId:''},
     {id:'personal',name:'개인업무',color:'#d9d9d9',order:2,period:'오후',capacity:3,capacityUnknown:false,capacityByDay:Object.fromEntries([0,1,2,3,4,5,6].map(d=>[d,{hours:d===0||d===6?0:3,unknown:false}])),parentId:''},
@@ -145,6 +147,11 @@ let syncConflictHold = false;
 let lastSyncErrorDetail = '';
 let activeBindId = 0;
 let serverRetryTimer = null;
+let confirmedBase = null; // last server-confirmed ancestor, stored in IndexedDB
+let conflictPending = null; // never overwrite either side without user choice
+let reconcilePromise = null;
+let queuedRemotePayload = null;
+let conflictDownloads = {local:false,remote:false};
 
 let holidayData = {};
 const HOLIDAY_URL = 'https://raw.githubusercontent.com/hyunbinseo/holidays-kr/main/public/basic.json';
@@ -392,7 +399,7 @@ function normalizeState(raw){
     }
   });
   return {
-    version: '2.135',
+    version: '2.136',
     calendars,
     timetable: normalizeTimetable(s.timetable),
     trash: Array.isArray(s.trash) ? s.trash.filter(x=>x && x.id && x.type && x.title && x.deletedAt).slice(0,50).map(x=>({...x})) : [],
@@ -550,11 +557,12 @@ function putRecoveryCopy(snapshot,reason){
     const oldKeys=Object.keys(localStorage).filter(k=>k.startsWith(prefix)).sort();
     for(const old of oldKeys.slice(0,Math.max(0,oldKeys.length-4)))localStorage.removeItem(old);
     const when=new Date().toISOString();
-    const key=`myCalendarSafety:${currentUser?.uid||'guest'}:${Date.now()}`;
+    const key=`myCalendarSafety:${currentUser?.uid||'guest'}:${Date.now()}:${uid()}`;
     localStorage.setItem(key,JSON.stringify({type:'my-calendar-recovery',reason,createdAt:when,state:snapshot}));
     localStorage.setItem(`myCalendarSafetyLatest:${currentUser?.uid||'guest'}`,key);
     const btn=$('#downloadSafetyCopyBtn');if(btn)btn.hidden=false;
-  }catch(e){console.warn('기기 이전본 보관 실패',e);}
+    return true;
+  }catch(e){console.warn('기기 이전본 보관 실패',e);return false;}
 }
 function showSafetyButton(){
   const key=localStorage.getItem(`myCalendarSafetyLatest:${currentUser?.uid||'guest'}`);
@@ -567,7 +575,7 @@ function applyCloudState(raw,{preserveLocal=false}={}){
   }
   applyingRemote=true;
   try{
-    state=incoming;saveLocal();render();
+    state=incoming;saveLocal();updateLocalSyncReceipt(true);render();
   }finally{applyingRemote=false;}
   setCloudVersion(raw);
   updateSaveIndicators();
@@ -594,9 +602,10 @@ function setSyncStatus(text,type='normal'){
   }
 }
 $('#saveBadge')?.addEventListener('click',()=>{
+  if(conflictPending){showSyncConflictDialog();return;}
   const badge=$('#saveBadge');
-  if(!badge?.classList.contains('error'))return;
-  alert(`${lastSyncErrorDetail||'서버 저장이 확인되지 않았습니다.'}\n\n기존 데이터를 보호하려면 이 기기에서 JSON 백업을 받아주세요. 동기화가 복구될 때까지 다른 기기의 데이터와 자동으로 합치지 않습니다.`);
+  if(!badge?.classList.contains('error')&&!badge?.classList.contains('offline'))return;
+  alert(`${lastSyncErrorDetail||'서버 동기화가 완료되지 않았습니다. 기기 데이터는 유지됩니다.'}\n\n연결 상태를 다시 확인하려면 설정 → 동기화 다시 시도를 눌러주세요.`);
 });
 function readLocalMeta(){
   try{return JSON.parse(localStorage.getItem(metaKey())||'{}')||{};}catch{return {};}
@@ -606,7 +615,7 @@ function saveLocal(){
   localStorage.setItem(storageKey(), JSON.stringify(state));
   lastLocalSavedAt=new Date();
   const previous=readLocalMeta();
-  const pending=!applyingRemote && (localDirty || !!previous.pendingChanges);
+  const pending=applyingRemote ? false : (localDirty || !!previous.pendingChanges);
   const meta={...previous,lastLocalSavedAt:lastLocalSavedAt.toISOString(),pendingChanges:pending};
   if(pending && !previous.pendingChanges){
     meta.pendingBaseRevision=cloudRevision||Number(previous.lastConfirmedRevision)||0;
@@ -621,7 +630,7 @@ function updateLocalSyncReceipt(confirmed){
   try{
     const meta=readLocalMeta();
     meta.pendingChanges=!confirmed;
-    if(!confirmed){meta.pendingBaseRevision=cloudRevision;meta.pendingBaseStamp=cloudLegacyStamp;}
+    if(!confirmed){meta.pendingBaseRevision=cloudRevision||Number(meta.pendingBaseRevision)||Number(meta.lastConfirmedRevision)||0;meta.pendingBaseStamp=cloudLegacyStamp||String(meta.pendingBaseStamp||meta.lastConfirmedStamp||'');}
     else{meta.lastConfirmedRevision=cloudRevision;meta.lastConfirmedStamp=cloudLegacyStamp;delete meta.pendingBaseRevision;delete meta.pendingBaseStamp;}
     localStorage.setItem(metaKey(),JSON.stringify(meta));
   }catch(e){console.warn('기기 동기화 상태 저장 실패',e);}
@@ -652,20 +661,21 @@ function timestampToDate(ts){
 }
 // Save a stable snapshot. A transaction prevents writes based on an outdated
 // Firebase document, and a single-flight queue prevents out-of-order saves.
+// Keep every write conditional on the exact server revision. A concurrent write
+// is reconciled against the last confirmed ancestor, never blindly overwritten.
 async function writeRemoteNow(reason='save'){
   if(syncWritePromise)return await syncWritePromise;
-  if(!syncReady || !remoteRef || applyingRemote){
-    setSyncStatus('⚠ 서버 미연결 · 저장 확인 필요','error');
+  if(!syncReady || !remoteRef || applyingRemote || syncConflictHold){
+    setSyncStatus(syncConflictHold?'⚠ 확인이 필요한 변경사항':'기기에 저장됨 · 서버 연결 대기',syncConflictHold?'error':'offline');
     return false;
   }
   clearTimeout(saveTimer);saveTimer=null;
   const snapshot=JSON.parse(JSON.stringify(state));
   const seq=localEditSeq;
   const expectedRev=cloudRevision,expectedStamp=cloudLegacyStamp;
-  const ref=remoteRef;
-  const uidAtStart=currentUser?.uid;
+  const ref=remoteRef,uidAtStart=currentUser?.uid;
   writeInFlight=true;
-  setSyncStatus(reason==='restore'?'백업을 서버에 저장 중…':'서버 저장 중…','saving');
+  setSyncStatus(reason==='restore'?'백업 서버 저장 중…':'서버 저장 중…','saving');
   const promise=(async()=>{
     try{
       const revision=await runTransaction(db,async transaction=>{
@@ -674,16 +684,16 @@ async function writeRemoteNow(reason='save'){
         const actualRev=Math.max(0,Number(payload?.revision)||0);
         const actualStamp=timestampStamp(payload?.updatedAt);
         if(actualRev!==expectedRev || (actualRev===0 && actualStamp!==expectedStamp)){
-          const err=new Error('다른 기기에서 먼저 저장한 데이터가 있습니다.');err.code='LATEST_DATA_CONFLICT';throw err;
+          const err=new Error('서버 데이터가 변경됨');err.code='LATEST_DATA_CONFLICT';throw err;
         }
         const nextRev=actualRev+1;
         transaction.set(ref,{state:snapshot,revision:nextRev,updatedAt:serverTimestamp()});
         return nextRev;
       });
       if(currentUser?.uid!==uidAtStart || remoteRef!==ref)return false;
-      cloudRevision=revision;
-      cloudLegacyStamp='';
+      cloudRevision=revision;cloudLegacyStamp='';
       lastFirebaseSavedAt=new Date();
+      await rememberConfirmedBase({revision,updatedAt:null,state:snapshot},uidAtStart);
       if(seq===localEditSeq){
         localDirty=false;
         updateLocalSyncReceipt(true);
@@ -698,16 +708,25 @@ async function writeRemoteNow(reason='save'){
       return true;
     }catch(e){
       console.error('Firebase save failure',e);
-      if(e.code==='LATEST_DATA_CONFLICT' && currentUser?.uid===uidAtStart){
-        putRecoveryCopy(state,'서버 새 버전과 기기 미저장 변경 충돌');
-        syncConflictHold=true;syncReady=false;localDirty=true;
-        lastSyncErrorDetail='다른 기기의 최신 데이터와 충돌했습니다. 기기에 저장된 변경은 유지되며 서버를 덮어쓰지 않습니다. JSON 백업을 받은 후 변경 내역을 확인해야 합니다.';
-        setSyncStatus('⚠ 서버 충돌 · 기기 변경본 보호 중','error');
-      }else if(currentUser?.uid===uidAtStart){
+      if(currentUser?.uid!==uidAtStart)return false;
+      localDirty=true;
+      updateLocalSyncReceipt(false);
+      if(e.code==='LATEST_DATA_CONFLICT'||e.code==='aborted'){
+        lastSyncErrorDetail='다른 기기의 변경사항을 확인하여 안전하게 병합하고 있습니다.';
+        setSyncStatus('서버 변경사항 비교 중…','loading');
+        try{
+          const fresh=await getDocFromServer(ref);
+          if(fresh.exists()&&currentUser?.uid===uidAtStart)await reconcileServerData(fresh.data(),'write-conflict');
+        }catch(readError){
+          lastSyncErrorDetail=`서버 변경사항 확인 실패 (${readError?.code||readError?.message||'오류'})`;
+          setSyncStatus('기기에 저장됨 · 재연결 대기','offline');
+          scheduleSyncRetry();
+        }
+      }else{
         syncConnectionError=true;
-        localDirty=true;
         lastSyncErrorDetail=`Firebase 저장 실패 (${e?.code||e?.message||'원인 미확인'})`;
-        setSyncStatus('⚠ 서버 저장 실패 · 기기 임시본 보관','error');
+        setSyncStatus('기기에 저장됨 · 서버 재시도 대기','offline');
+        scheduleSyncRetry();
       }
       return false;
     }
@@ -718,15 +737,15 @@ async function writeRemoteNow(reason='save'){
   finally{
     if(syncWritePromise===promise)syncWritePromise=null;
     writeInFlight=false;
-    if(success && localDirty && syncReady && remoteRef===ref && currentUser?.uid===uidAtStart){
-      clearTimeout(saveTimer);saveTimer=setTimeout(()=>writeRemoteNow('save'),100);
+    if(localDirty && syncReady && !syncConflictHold && remoteRef===ref && currentUser?.uid===uidAtStart){
+      clearTimeout(saveTimer);saveTimer=setTimeout(()=>writeRemoteNow('save'),success?150:650);
     }
   }
 }
 function queueRemoteSave(){
   localDirty=true;
   localEditSeq++;
-  setSyncStatus(syncReady?'저장 대기…':'⚠ 서버 연결 대기 · 기기 임시보관',syncReady?'saving':'error');
+  setSyncStatus(syncReady?'저장 대기…':'기기에 저장됨 · 서버 연결 대기',syncReady?'saving':'offline');
   clearTimeout(saveTimer);
   if(syncReady)saveTimer=setTimeout(()=>writeRemoteNow('save'),350);
 }
@@ -7276,6 +7295,203 @@ $('#resetPasswordBtn').onclick=async()=>{
 };
 $('#authDlg').addEventListener('cancel',e=>e.preventDefault());
 
+// Save a confirmed ancestor outside Firebase so PC and iPhone changes can
+// be compared after closing a tab or losing the network.
+async function rememberConfirmedBase(raw,uidAtStart=currentUser?.uid){
+  if(!uidAtStart)return false;
+  const base={revision:Math.max(0,Number(raw?.revision)||0),stamp:timestampStamp(raw?.updatedAt),state:normalizeState(raw?.state)};
+  if(currentUser?.uid===uidAtStart && confirmedBase?.revision>base.revision)return false;
+  // Make this ancestor immediately available to edits, even while IndexedDB writes.
+  if(currentUser?.uid===uidAtStart)confirmedBase=base;
+  return await storeConfirmedBase(uidAtStart,base);
+}
+function revisionMatches(a,b){
+  return Number(a?.revision||0)===Number(b?.revision||0)
+    && (Number(b?.revision||0)>0 || String(a?.stamp||'')===String(b?.stamp||''));
+}
+function scheduleSyncRetry(){
+  clearTimeout(serverRetryTimer);
+  if(!currentUser || syncConflictHold)return;
+  const u=currentUser,token=activeBindId;
+  serverRetryTimer=setTimeout(()=>{
+    if(currentUser?.uid===u.uid&&activeBindId===token&&!syncConflictHold)bindUser(u);
+  },12000);
+}
+function downloadSyncSnapshot(which){
+  const value=which==='remote'?conflictPending?.remote:state;
+  if(!value)return;
+  const blob=new Blob([JSON.stringify({type:'my-calendar-backup',appVersion:'2.136',exportedAt:new Date().toISOString(),state:value},null,2)],{type:'application/json'});
+  const url=URL.createObjectURL(blob),a=document.createElement('a');
+  a.href=url;a.download=`캘린더_${which==='remote'?'서버':'기기'}_충돌보관_${ds(new Date())}.json`;
+  document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);
+  conflictDownloads[which]=true;
+}
+function briefValue(v){
+  if(v===undefined)return '(없음)';
+  if(typeof v==='string')return v.slice(0,85);
+  if(typeof v==='number'||typeof v==='boolean')return String(v);
+  if(Array.isArray(v))return `${v.length}개 항목`;
+  if(v&&typeof v==='object')return v.title||v.name||v.text||`필드 ${Object.keys(v).length}개`;
+  return String(v);
+}
+function showSyncConflictDialog(){
+  if(!conflictPending)return;
+  const {remote,base,conflicts,legacy}=conflictPending;
+  const el=$('#syncMergeList'),summary=$('#syncMergeSummary');
+  summary.textContent=legacy
+    ?'이 기기에 v2.135에서 저장되지 않은 변경이 있고, 비교 기준본이 없어 안전한 자동 병합을 할 수 없습니다. 두 자료를 각각 백업한 뒤 적용할 데이터를 직접 선택해 주세요.'
+    :`${conflicts.length}개 항목에서 양쪽 변경이 겹쳤습니다. 다른 항목은 자동으로 병합됩니다. 충돌한 내용만 각각 선택할 수 있어요.`;
+  el.innerHTML=legacy?`<div class="syncConflictRow"><b>기기</b><span>일정 ${state.events?.length||0}건 · 시간표 ${state.timetable?.scenarios?.length||0}개</span></div><div class="syncConflictRow"><b>서버</b><span>일정 ${remote.events?.length||0}건 · 시간표 ${remote.timetable?.scenarios?.length||0}개</span></div>`
+    :conflicts.map((c,i)=>`<div class="syncConflictRow"><b>${esc(c.label)}</b><small>기기: ${esc(briefValue(c.local))}</small><small>서버: ${esc(briefValue(c.remote))}</small><label>선택 <select data-sync-choice="${i}"><option value="local">기기 수정내용</option><option value="remote">서버 수정내용</option></select></label></div>`).join('');
+  $('#syncMergeApply').textContent=legacy?'기기 데이터로 서버 갱신':'선택한 변경사항 병합';
+  $('#syncMergeServer').textContent=legacy?'서버 데이터로 기기 갱신':'충돌한 부분은 서버 내용 사용';
+  openDialog($('#syncMergeDlg'));
+}
+function holdForConflict(raw,conflicts,legacy=false){
+  putRecoveryCopy(state,'동기화 충돌 전 기기 데이터');
+  conflictPending={remote:normalizeState(raw.state),raw,base:confirmedBase?.state||null,conflicts,legacy};
+  queuedRemotePayload=null;
+  conflictDownloads={local:false,remote:false};
+  syncConflictHold=true;syncReady=false;localDirty=true;
+  lastSyncErrorDetail=legacy?'이전 버전의 미저장 변경이 남아 있습니다. 기기와 서버 중 적용할 데이터를 직접 선택해주세요.':'같은 항목을 서로 다르게 수정한 변경을 확인해주세요.';
+  setSyncStatus('⚠ 변경사항 선택 필요','error');
+  showSyncConflictDialog();
+}
+async function reconcileServerData(raw,reason='snapshot'){
+  if(!currentUser||!raw)return;
+  if(reconcilePromise){
+    queuedRemotePayload=raw;
+    return reconcilePromise;
+  }
+  const uidAtStart=currentUser.uid;
+  const task=(async()=>{
+    const incoming=normalizeState(raw.state),remoteRevision=Math.max(0,Number(raw.revision)||0);
+    if(!confirmedBase)confirmedBase=await readConfirmedBase(uidAtStart);
+    if(currentUser?.uid!==uidAtStart)return;
+    const dirty=localDirty||!!readLocalMeta().pendingChanges;
+    if(!dirty || JSON.stringify(incoming)===JSON.stringify(state)){
+      if(JSON.stringify(incoming)!==JSON.stringify(state)){
+        putRecoveryCopy(state,'서버 확정 데이터 적용 전 기기 저장본');
+        applyCloudState(raw);
+      }else setCloudVersion(raw);
+      localDirty=false;syncConflictHold=false;conflictPending=null;syncReady=true;
+      updateLocalSyncReceipt(true);
+      await rememberConfirmedBase(raw,uidAtStart);
+      lastSyncErrorDetail='';setSyncStatus(`✓ 서버 ${cloudClockLabel(lastFirebaseSavedAt)}`,'saved');
+      return;
+    }
+    const meta=readLocalMeta();
+    const serverClock={revision:remoteRevision,stamp:timestampStamp(raw.updatedAt)};
+    const expected={revision:meta.pendingBaseRevision??meta.lastConfirmedRevision??cloudRevision,
+      stamp:meta.pendingBaseStamp??meta.lastConfirmedStamp??cloudLegacyStamp};
+    if(revisionMatches(expected,serverClock)){
+      // No changes on the server since the pending local edit began.
+      setCloudVersion(raw);syncReady=true;syncConflictHold=false;
+      await rememberConfirmedBase(raw,uidAtStart);
+      localDirty=true;updateLocalSyncReceipt(false);
+      setSyncStatus('기기 변경사항 저장 중…','saving');
+      return;
+    }
+    // Last confirmed ancestor must match the revision that was edited locally.
+    const base=confirmedBase&&revisionMatches(confirmedBase,expected)?confirmedBase:null;
+    if(!base){
+      holdForConflict(raw,[],true);
+      return;
+    }
+    const merged=mergeCalendarStates(base.state,state,incoming);
+    if(merged.conflicts.length){holdForConflict(raw,merged.conflicts,false);return;}
+    const normalized=normalizeState(merged.merged);
+    putRecoveryCopy(state,'자동 병합 직전 기기 변경본');
+    setCloudVersion(raw);syncReady=true;syncConflictHold=false;
+    await rememberConfirmedBase(raw,uidAtStart);
+    applyingRemote=true;
+    try{state=normalized;render();}finally{applyingRemote=false;}
+    localDirty=JSON.stringify(normalized)!==JSON.stringify(incoming);
+    localEditSeq++;
+    saveLocal();
+    updateLocalSyncReceipt(!localDirty);
+    lastSyncErrorDetail='';
+    setSyncStatus(localDirty?'변경사항 자동 병합 · 서버 저장 중…':`✓ 서버 ${cloudClockLabel(lastFirebaseSavedAt)}`,localDirty?'saving':'saved');
+  })();
+  reconcilePromise=task;
+  try{await task;}finally{
+    if(reconcilePromise===task)reconcilePromise=null;
+    if(queuedRemotePayload && !syncConflictHold){
+      const latest=queuedRemotePayload;queuedRemotePayload=null;
+      // Defer the follow-up so the first reconciliation can release its lock.
+      queueMicrotask(()=>reconcileServerData(latest,'queued-snapshot'));
+    }
+    if(syncReady && localDirty && !syncConflictHold && !syncWritePromise)queuePendingCloudSave();
+  }
+}
+async function resolveSyncConflict(preferServer=false){
+  if(!conflictPending||!currentUser)return;
+  const prior=conflictPending,uidAtStart=currentUser.uid;
+  const button=$('#syncMergeApply');button.disabled=true;
+  try{
+    // Check the current server revision again before using any user decision.
+    const latest=await getDocFromServer(remoteRef);
+    if(!latest.exists())throw new Error('서버 원본을 찾을 수 없습니다.');
+    if(currentUser?.uid!==uidAtStart)return;
+    const newest=latest.data();
+    const newClock={revision:newest.revision,stamp:timestampStamp(newest.updatedAt)};
+    const oldClock={revision:prior.raw.revision,stamp:timestampStamp(prior.raw.updatedAt)};
+    if(!revisionMatches(newClock,oldClock)){
+      conflictPending=null;syncConflictHold=false;
+      closeDialog($('#syncMergeDlg'));
+      // Explicitly re-evaluate with the latest snapshot, preserving local data.
+      await reconcileServerData(newest,'conflict-refresh');
+      return;
+    }
+    let decided;
+    if(prior.legacy){
+      if(!confirm(preferServer?'서버 전체 데이터를 이 기기에 적용할까요? 현재 기기 내용은 백업용으로 따로 보관됩니다.':'이 기기의 전체 데이터로 서버를 갱신할까요? 서버 내용은 백업용으로 따로 보관되며 서버에서만 변경한 항목은 사라질 수 있습니다.'))return;
+      decided=preferServer?prior.remote:state;
+    }else{
+      const rules={};
+      for(const [i,c] of prior.conflicts.entries()){
+        rules[c.key]=preferServer?'remote':($('#syncMergeList').querySelector(`[data-sync-choice="${i}"]`)?.value||'local');
+      }
+      decided=mergeCalendarStates(prior.base,state,prior.remote,rules).merged;
+    }
+    const localBackupSaved=putRecoveryCopy(state,'충돌 해결 전 기기 자료');
+    const serverBackupSaved=putRecoveryCopy(prior.remote,'충돌 해결 전 서버 자료');
+    if(!localBackupSaved&&!conflictDownloads.local){
+      alert('기기의 복구본을 저장할 공간이 부족합니다. 먼저 ‘기기 JSON 보관’을 눌러 파일을 다운로드해 주세요.');return;
+    }
+    if(!serverBackupSaved&&!conflictDownloads.remote){
+      alert('서버 복구본을 저장할 공간이 부족합니다. 먼저 ‘서버 JSON 보관’을 눌러 파일을 다운로드해 주세요.');return;
+    }
+    setCloudVersion(newest);
+    await rememberConfirmedBase(newest,uidAtStart);
+    const next=normalizeState(decided);
+    applyingRemote=true;
+    try{state=next;render();}finally{applyingRemote=false;}
+    localEditSeq++;
+    localDirty=JSON.stringify(next)!==JSON.stringify(prior.remote);
+    syncReady=true;syncConflictHold=false;conflictPending=null;queuedRemotePayload=null;
+    saveLocal();updateLocalSyncReceipt(!localDirty);
+    lastSyncErrorDetail='';
+    closeDialog($('#syncMergeDlg'));
+    setSyncStatus(localDirty?'선택한 변경사항 서버 저장 중…':`✓ 서버 ${cloudClockLabel(lastFirebaseSavedAt)}`,localDirty?'saving':'saved');
+    if(localDirty)queuePendingCloudSave();
+  }catch(e){
+    lastSyncErrorDetail=`충돌 해결 중 서버 연결 실패 (${e?.code||e?.message||'오류'})`;
+    setSyncStatus('기기 데이터 보존 · 다시 시도 필요','error');
+    alert('서버 확인에 실패했습니다. 기기 자료는 유지했습니다. 인터넷을 확인하고 다시 시도해 주세요.');
+  }finally{button.disabled=false;}
+}
+$('#syncMergeApply').onclick=()=>resolveSyncConflict(false);
+$('#syncMergeServer').onclick=()=>resolveSyncConflict(true);
+$('#syncMergeLocalBackup').onclick=()=>downloadSyncSnapshot('local');
+$('#syncMergeRemoteBackup').onclick=()=>downloadSyncSnapshot('remote');
+$('#syncMergeClose').onclick=()=>closeDialog($('#syncMergeDlg'));
+$('#syncMergeDlg').addEventListener('cancel',e=>{e.preventDefault();closeDialog($('#syncMergeDlg'));});
+$('#retrySyncBtn').onclick=()=>{
+  closeDialog($('#settingsDlg'));
+  if(conflictPending){showSyncConflictDialog();return;}
+  if(currentUser)bindUser(currentUser);
+};
 async function bindUser(user){
   const myBind=++activeBindId;
   clearTimeout(serverRetryTimer);serverRetryTimer=null;
@@ -7283,127 +7499,92 @@ async function bindUser(user){
   const deviceMeta=readLocalMeta();
   const pendingOnDevice=!!deviceMeta.pendingChanges;
   localDirty=pendingOnDevice;
-  localEditSeq=pendingOnDevice?1:0;
+  if(pendingOnDevice)localEditSeq++;
   cloudRevision=0;cloudLegacyStamp='';syncWritePromise=null;syncConnectionError=false;syncConflictHold=false;
-  lastFirebaseSavedAt=null;
+  conflictPending=null;reconcilePromise=null;lastFirebaseSavedAt=null;
   clearTimeout(saveTimer);saveTimer=null;
   if(unsubscribeDoc){unsubscribeDoc();unsubscribeDoc=null;}
   state=loadLocal();render();showSafetyButton();
   $('#accountEmail').textContent=user.email||'';
   remoteRef=doc(db,'users',user.uid,'calendar','main');
   const ref=remoteRef;
+  confirmedBase=await readConfirmedBase(user.uid);
+  if(myBind!==activeBindId||currentUser?.uid!==user.uid)return;
   setSyncStatus('서버 최신 데이터 확인 중…','loading');
   try{
-    // Server-only first read: cached snapshots must never replace confirmed data.
     const snap=await getDocFromServer(ref);
     if(myBind!==activeBindId || currentUser?.uid!==user.uid)return;
     if(snap.exists()){
-      const remoteData=snap.data();
-      const cached=state;
-      const incoming=normalizeState(remoteData.state);
-      // Preserve a possibly newer unsynced local copy instead of silently deleting it.
-      if((cached.events?.length||cached.fixed?.length||cached.workMemos&&Object.keys(cached.workMemos).length) && JSON.stringify(cached)!==JSON.stringify(incoming)){
-        putRecoveryCopy(cached,'서버 최신 데이터 불러오기 전 기기 저장본');
+      const remoteData=snap.data(),incoming=normalizeState(remoteData.state);
+      if(JSON.stringify(state)!==JSON.stringify(incoming) && state.events?.length){
+        putRecoveryCopy(state,'서버 최신본 확인 전 기기 자료');
       }
-      const hasUnsyncedDifference=pendingOnDevice && JSON.stringify(cached)!==JSON.stringify(incoming);
-      if(hasUnsyncedDifference){
-        const serverRev=Math.max(0,Number(remoteData.revision)||0);
-        const serverStamp=timestampStamp(remoteData.updatedAt);
-        const sameBase=Number(deviceMeta.pendingBaseRevision)===serverRev &&
-          (serverRev>0 || String(deviceMeta.pendingBaseStamp||'')===serverStamp);
-        setCloudVersion(remoteData);
-        if(sameBase){
-          // Server still has the version edited on this device: safely retry the saved local changes.
-          syncReady=true;localDirty=true;
-          setSyncStatus('기기 미저장 변경 서버 복구 중…','saving');
-        }else{
-          putRecoveryCopy(cached,'서버와 기기 미저장본이 달라 자동 동기화 중단');
-          syncConflictHold=true;syncReady=false;localDirty=true;
-          lastSyncErrorDetail='서버 자료와 기기에 저장된 미동기화 변경사항이 다릅니다. 어느 쪽도 자동으로 덮어쓰지 않았습니다. 현재 기기에서 JSON 백업을 받아 보관하세요.';
-          setSyncStatus('⚠ 동기화 충돌 · 기기 변경본 보호 중','error');
-          return;
-        }
+      if(pendingOnDevice||localDirty){
+        await reconcileServerData(remoteData,'initial');
       }else{
-        applyCloudState(remoteData);
-        syncReady=true;
+        applyCloudState(remoteData);syncReady=true;localDirty=false;
+        await rememberConfirmedBase(remoteData,user.uid);
         lastSyncErrorDetail='';
         setSyncStatus(`✓ 서버 ${cloudClockLabel(lastFirebaseSavedAt)}`,'saved');
       }
     }else{
-      // A genuinely new account has no cloud document yet.
-      syncReady=true;
-      localDirty=true;localEditSeq++;
+      syncReady=true;localDirty=true;localEditSeq++;
       await writeRemoteNow('first');
     }
-    if(pendingOnDevice && localDirty && syncReady)queuePendingCloudSave();
+    if(myBind!==activeBindId || currentUser?.uid!==user.uid)return;
+    if(localDirty&&syncReady&&!syncConflictHold)queuePendingCloudSave();
     unsubscribeDoc=onSnapshot(ref,{includeMetadataChanges:true},snap2=>{
       if(myBind!==activeBindId || currentUser?.uid!==user.uid || syncConflictHold)return;
       if(snap2.metadata.fromCache){
-        if(!navigator.onLine){syncReady=false;setSyncStatus('⚠ 오프라인 · 서버 최신 여부 확인 불가','offline');}
+        if(!navigator.onLine)setSyncStatus('기기에 저장됨 · 인터넷 연결 대기','offline');
         return;
       }
-      syncReady=true;syncConnectionError=false;
       if(!snap2.exists())return;
-      if(snap2.metadata.hasPendingWrites){
-        setSyncStatus('서버 저장 확인 중…','saving');return;
-      }
-      const payload=snap2.data();
-      const incomingRev=Math.max(0,Number(payload?.revision)||0);
-      const incomingStamp=timestampStamp(payload?.updatedAt);
-      const changed=incomingRev!==cloudRevision || (incomingRev===0&&incomingStamp!==cloudLegacyStamp);
-      // Do not destroy local unsaved changes while a write is in progress.
-      if(localDirty || writeInFlight){
-        if(!writeInFlight && !syncWritePromise && changed){
-          // Important: do NOT replace a freshly reordered local board with a server snapshot.
-          putRecoveryCopy(state,'서버 최신본과 기기 미저장 변경 충돌');
-          syncConflictHold=true;syncReady=false;localDirty=true;
-          lastSyncErrorDetail='다른 기기에 새 저장본이 있습니다. 현재 기기의 변경 내용을 보존했으며 자동 덮어쓰기를 중단했습니다. JSON 백업 후 변경을 확인해 주세요.';
-          setSyncStatus('⚠ 서버 충돌 · 기기 변경본 보호 중','error');
-        }else if(!writeInFlight && !syncWritePromise){
-          queuePendingCloudSave();
-        }
+      if(snap2.metadata.hasPendingWrites){setSyncStatus('서버 저장 확인 중…','saving');return;}
+      const payload=snap2.data(),incomingRev=Math.max(0,Number(payload?.revision)||0);
+      if(incomingRev<cloudRevision)return;
+      const changed=incomingRev!==cloudRevision || (incomingRev===0&&timestampStamp(payload.updatedAt)!==cloudLegacyStamp);
+      if(localDirty){
+        if(changed&&!writeInFlight)reconcileServerData(payload,'snapshot');
+        else if(!writeInFlight&&!syncWritePromise)queuePendingCloudSave();
         return;
       }
-      if(changed || JSON.stringify(payload.state)!==JSON.stringify(state)){
-        applyCloudState(payload);
-      }else{
-        setCloudVersion(payload);updateSaveIndicators();
-      }
-      setSyncStatus(`✓ 서버 ${cloudClockLabel(lastFirebaseSavedAt)}`,'saved');
+      if(writeInFlight)return;
+      if(changed){
+        applyCloudState(payload);rememberConfirmedBase(payload,user.uid);
+        setSyncStatus(`✓ 서버 ${cloudClockLabel(lastFirebaseSavedAt)}`,'saved');
+      }else {setCloudVersion(payload);updateSaveIndicators();}
     },err=>{
+      if(myBind!==activeBindId)return;
       console.error(err);syncReady=false;syncConnectionError=true;
       lastSyncErrorDetail=`Firebase 수신 실패 (${err?.code||err?.message||'원인 미확인'})`;
-      setSyncStatus('⚠ 서버 동기화 중단 · 재연결 중','error');
-      serverRetryTimer=setTimeout(()=>{if(myBind===activeBindId&&currentUser?.uid===user.uid)bindUser(user);},10000);
+      setSyncStatus('기기에 저장됨 · 서버 재연결 대기','offline');
+      scheduleSyncRetry();
     });
   }catch(err){
-    console.error('Firebase latest-read failed',err);
     if(myBind!==activeBindId)return;
+    console.error('Firebase latest-read failed',err);
     syncReady=false;syncConnectionError=true;
     lastSyncErrorDetail=`Firebase 최신본 조회 실패 (${err?.code||err?.message||'원인 미확인'})`;
-    // Keep local cache visible, but do not silently label it as the latest cloud copy.
-    setSyncStatus('⚠ 서버 확인 실패 · 기기 임시본만 표시','error');
-    serverRetryTimer=setTimeout(()=>{if(myBind===activeBindId&&currentUser?.uid===user.uid)bindUser(user);},10000);
+    setSyncStatus('기기에 저장됨 · 서버 연결 재시도','offline');
+    scheduleSyncRetry();
   }
 }
 function queuePendingCloudSave(){
-  if(!localDirty || !syncReady || syncWritePromise)return;
-  clearTimeout(saveTimer);saveTimer=setTimeout(()=>writeRemoteNow('save'),200);
+  if(!localDirty||!syncReady||syncWritePromise||syncConflictHold)return;
+  clearTimeout(saveTimer);saveTimer=setTimeout(()=>writeRemoteNow('save'),250);
 }
 window.addEventListener('online',()=>{
-  if(currentUser && !syncReady){
-    // A new server read is required before accepting local cache as fresh.
-    bindUser(currentUser);
-  }else queuePendingCloudSave();
+  if(currentUser&&!syncReady&&!syncConflictHold)bindUser(currentUser);
+  else queuePendingCloudSave();
 });
-
 onAuthStateChanged(auth,async user=>{
   if(user){
     closeDialog($('#authDlg')); $('#authPassword').value='';
     $('#cloudLoading').classList.remove('hidden');
     try{ await bindUser(user); } finally { $('#cloudLoading').classList.add('hidden'); }
   }else{
-    clearTimeout(serverRetryTimer);++activeBindId;currentUser=null;syncReady=false;remoteRef=null;lastFirebaseSavedAt=null;lastLocalSavedAt=null;localDirty=false;writeInFlight=false;cloudRevision=0;cloudLegacyStamp='';syncWritePromise=null;syncConflictHold=false;lastSyncErrorDetail='';
+    clearTimeout(serverRetryTimer);++activeBindId;currentUser=null;syncReady=false;remoteRef=null;lastFirebaseSavedAt=null;lastLocalSavedAt=null;localDirty=false;writeInFlight=false;cloudRevision=0;cloudLegacyStamp='';syncWritePromise=null;syncConflictHold=false;confirmedBase=null;conflictPending=null;lastSyncErrorDetail='';
     if(unsubscribeDoc){unsubscribeDoc();unsubscribeDoc=null;}
     state=defaultState();render();authMessage('');setSyncStatus('로그인 필요','offline');openDialog($('#authDlg'));
   }
@@ -7417,10 +7598,12 @@ async function manualSaveNow(){
   btn.disabled=true; btn.textContent='…';
   try{
     if(!navigator.onLine){ setSyncStatus('오프라인 · 기기 저장완료','offline'); alert('인터넷 연결이 없어 기기에만 저장했습니다. 온라인이 된 뒤 다시 최신자료 저장을 눌러주세요.'); return; }
-    if(!remoteRef || !syncReady){ alert('서버의 최신 데이터 연결이 확인되지 않았습니다. 인터넷 연결 후 다시 시도해 주세요.'); return; }
+    if(syncConflictHold){ showSyncConflictDialog(); return; }
+    if(!remoteRef || !syncReady){ alert('기기에 저장했습니다. 서버 연결을 다시 시도할게요. 연결되면 자동 저장됩니다.'); if(currentUser)bindUser(currentUser); return; }
     const ok=await writeRemoteNow('manual');
     if(ok){ btn.textContent='✓'; setTimeout(()=>{btn.innerHTML=original;},1200); }
-    else alert('Firebase 저장에 실패했습니다. 인터넷 연결과 로그인 상태를 확인하세요.');
+    else if(syncConflictHold)showSyncConflictDialog();
+    else alert('기기에는 저장했습니다. 서버 저장은 재시도 중이며 완료되면 상단에 표시됩니다.');
   }finally{
     btn.disabled=false;
     if(btn.textContent==='…') btn.innerHTML=original;
@@ -7433,7 +7616,7 @@ function downloadBackup(){
   const now=new Date();
   const payload={
     type:'my-calendar-backup',
-    appVersion:'2.135',
+    appVersion:'2.136',
     exportedAt:now.toISOString(),
     accountEmail:currentUser.email||'',
     state
@@ -7453,7 +7636,7 @@ async function restoreBackupFile(file){
     const candidate=raw?.state ?? raw?.data ?? raw;
     if(!candidate || typeof candidate!=='object' || !Array.isArray(candidate.calendars) || !Array.isArray(candidate.events)) throw new Error('invalid backup');
     const restored=normalizeState(candidate);
-    if(!confirm('이 백업으로 현재 캘린더 데이터를 덮어쓸까요? 현재 Firebase 데이터도 같은 내용으로 변경됩니다.')) return;
+    if(!confirm('이 백업을 기기에 적용할까요? 서버에는 동기화 검증에 성공한 경우에만 저장되며, 서버 내용과 충돌하면 선택창이 나타납니다.')) return;
     applyingRemote=true; state=restored; saveLocal(); render(); applyingRemote=false;
     localDirty=true;localEditSeq++;
     // The restored snapshot is local until Firebase confirms receipt.
