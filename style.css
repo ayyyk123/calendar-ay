@@ -4586,3 +4586,9 @@ body:not(.todayWorkPopup) #headerGoalsHighlight .headerGoalRow .headerGoalLine,
 body.wmBoardPointerSorting,body.wmBoardPointerSorting *{user-select:none!important;-webkit-user-select:none!important;cursor:grabbing!important}
 .wmPanel .wmTask.wmSortBefore{box-shadow:inset 0 3px 0 #7063e9!important}
 .wmPanel .wmTask.wmSortAfter{box-shadow:inset 0 -3px 0 #7063e9!important}
+
+/* v2.135 · 업무 정렬: 텍스트 드래그 충돌 방지, 아이콘 미표시 유지 */
+.wmPanel .wmTask[data-wm-task],.wmPanel .wmTaskLabel{-webkit-user-drag:none;}
+.wmPanel .wmTask[data-wm-task]{-webkit-touch-callout:none;}
+
+.saveBadge.error{cursor:pointer}.saveBadge.error:hover{text-decoration:underline}

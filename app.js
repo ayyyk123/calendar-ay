@@ -1,4 +1,4 @@
-import { createTimetableFeature, defaultTimetable, normalizeTimetable } from './timetable.js?v=2.134';
+import { createTimetableFeature, defaultTimetable, normalizeTimetable } from './timetable.js?v=2.135';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
 import {
   getAuth, setPersistence, browserLocalPersistence, onAuthStateChanged,
@@ -91,7 +91,7 @@ function normalizeHeaderGoalColors(raw,goalCount){
 }
 
 const defaultState = () => ({
-  version: '2.134',
+  version: '2.135',
   calendars: [
     {id:'work',name:'아도라블',color:'#bfe8c9',order:1,period:'오전',capacity:5,capacityUnknown:false,capacityByDay:Object.fromEntries([0,1,2,3,4,5,6].map(d=>[d,{hours:d===0||d===6?0:5,unknown:false}])),parentId:''},
     {id:'personal',name:'개인업무',color:'#d9d9d9',order:2,period:'오후',capacity:3,capacityUnknown:false,capacityByDay:Object.fromEntries([0,1,2,3,4,5,6].map(d=>[d,{hours:d===0||d===6?0:3,unknown:false}])),parentId:''},
@@ -141,6 +141,8 @@ let cloudLegacyStamp = '';
 let localEditSeq = 0;
 let syncWritePromise = null;
 let syncConnectionError = false;
+let syncConflictHold = false;
+let lastSyncErrorDetail = '';
 let activeBindId = 0;
 let serverRetryTimer = null;
 
@@ -390,7 +392,7 @@ function normalizeState(raw){
     }
   });
   return {
-    version: '2.134',
+    version: '2.135',
     calendars,
     timetable: normalizeTimetable(s.timetable),
     trash: Array.isArray(s.trash) ? s.trash.filter(x=>x && x.id && x.type && x.title && x.deletedAt).slice(0,50).map(x=>({...x})) : [],
@@ -466,7 +468,7 @@ function normalizeState(raw){
       custom:Array.isArray(v.custom)?v.custom.filter(x=>x&&x.id&&x.title).map(x=>({id:String(x.id),title:String(x.title),done:!!x.done,originDate:String(x.originDate||''),movedTo:String(x.movedTo||'')})):[],
       movedOut:Array.isArray(v.movedOut)?v.movedOut.filter(x=>x&&x.key&&x.toDate).map(x=>({key:String(x.key),toDate:String(x.toDate),title:String(x.title||''),daily:!!x.daily,group:['daily','weekly','monthly','payment','extra'].includes(x.group)?x.group:(x.daily?'daily':'extra'),eventId:String(x.eventId||'')})) :[],
       freeText:String(v.freeText||''),
-      // v2.134: 날짜와 업무 박스별 사용자 지정 순서. 기존 업무/반복/완료 데이터와 독립적.
+      // v2.135: 날짜와 업무 박스별 사용자 지정 순서. 기존 업무/반복/완료 데이터와 독립적.
       taskOrder:(v.taskOrder && typeof v.taskOrder==='object' && !Array.isArray(v.taskOrder))
         ?Object.fromEntries(['payment','daily','weekly','monthly','extra'].map(group=>[
           group,Array.isArray(v.taskOrder[group])
@@ -588,15 +590,41 @@ function setSyncStatus(text,type='normal'){
     txt.textContent=type==='saved'?text:(type==='saving'?'저장 중…':type==='loading'?'최신본 확인 중…':type==='offline'?'⚠ 오프라인':type==='error'?'⚠ 동기화 확인 필요':text);
     badge.className=`saveBadge ${type}`;
     badge.dataset.busy=['saving','error','loading','offline'].includes(type)?'1':'';
-    badge.title=type==='saved'?cloudFullStatus():text;
+    badge.title=type==='saved'?cloudFullStatus():(lastSyncErrorDetail?`${text} · ${lastSyncErrorDetail}`:text);
   }
+}
+$('#saveBadge')?.addEventListener('click',()=>{
+  const badge=$('#saveBadge');
+  if(!badge?.classList.contains('error'))return;
+  alert(`${lastSyncErrorDetail||'서버 저장이 확인되지 않았습니다.'}\n\n기존 데이터를 보호하려면 이 기기에서 JSON 백업을 받아주세요. 동기화가 복구될 때까지 다른 기기의 데이터와 자동으로 합치지 않습니다.`);
+});
+function readLocalMeta(){
+  try{return JSON.parse(localStorage.getItem(metaKey())||'{}')||{};}catch{return {};}
 }
 function saveLocal(){
   if(!currentUser) return;
   localStorage.setItem(storageKey(), JSON.stringify(state));
   lastLocalSavedAt=new Date();
-  localStorage.setItem(metaKey(), JSON.stringify({lastLocalSavedAt:lastLocalSavedAt.toISOString()}));
+  const previous=readLocalMeta();
+  const pending=!applyingRemote && (localDirty || !!previous.pendingChanges);
+  const meta={...previous,lastLocalSavedAt:lastLocalSavedAt.toISOString(),pendingChanges:pending};
+  if(pending && !previous.pendingChanges){
+    meta.pendingBaseRevision=cloudRevision||Number(previous.lastConfirmedRevision)||0;
+    meta.pendingBaseStamp=cloudLegacyStamp||String(previous.lastConfirmedStamp||'');
+  }
+  if(!pending){delete meta.pendingBaseRevision;delete meta.pendingBaseStamp;}
+  localStorage.setItem(metaKey(), JSON.stringify(meta));
   updateSaveIndicators();
+}
+function updateLocalSyncReceipt(confirmed){
+  if(!currentUser)return;
+  try{
+    const meta=readLocalMeta();
+    meta.pendingChanges=!confirmed;
+    if(!confirmed){meta.pendingBaseRevision=cloudRevision;meta.pendingBaseStamp=cloudLegacyStamp;}
+    else{meta.lastConfirmedRevision=cloudRevision;meta.lastConfirmedStamp=cloudLegacyStamp;delete meta.pendingBaseRevision;delete meta.pendingBaseStamp;}
+    localStorage.setItem(metaKey(),JSON.stringify(meta));
+  }catch(e){console.warn('기기 동기화 상태 저장 실패',e);}
 }
 function loadLocal(){
   if(!currentUser) return defaultState();
@@ -658,9 +686,12 @@ async function writeRemoteNow(reason='save'){
       lastFirebaseSavedAt=new Date();
       if(seq===localEditSeq){
         localDirty=false;
+        updateLocalSyncReceipt(true);
+        lastSyncErrorDetail='';
         setSyncStatus(`✓ 서버 ${cloudClockLabel(lastFirebaseSavedAt)}`,'saved');
       }else{
         localDirty=true;
+        updateLocalSyncReceipt(false);
         setSyncStatus('추가 수정 저장 중…','saving');
       }
       updateSaveIndicators();
@@ -668,18 +699,14 @@ async function writeRemoteNow(reason='save'){
     }catch(e){
       console.error('Firebase save failure',e);
       if(e.code==='LATEST_DATA_CONFLICT' && currentUser?.uid===uidAtStart){
-        putRecoveryCopy(state,'다른 기기의 새로운 저장본과 충돌');
-        try{
-          const newest=await getDocFromServer(ref);
-          if(newest.exists()){
-            localDirty=false;
-            applyCloudState(newest.data());
-            setSyncStatus('⚠ 다른 기기 최신본 적용 · 이전본 보관','error');
-          }else setSyncStatus('⚠ 저장 충돌 · 이전본 보관','error');
-        }catch(loadError){console.error(loadError);setSyncStatus('⚠ 저장 충돌 · 서버 재확인 필요','error');}
+        putRecoveryCopy(state,'서버 새 버전과 기기 미저장 변경 충돌');
+        syncConflictHold=true;syncReady=false;localDirty=true;
+        lastSyncErrorDetail='다른 기기의 최신 데이터와 충돌했습니다. 기기에 저장된 변경은 유지되며 서버를 덮어쓰지 않습니다. JSON 백업을 받은 후 변경 내역을 확인해야 합니다.';
+        setSyncStatus('⚠ 서버 충돌 · 기기 변경본 보호 중','error');
       }else if(currentUser?.uid===uidAtStart){
         syncConnectionError=true;
         localDirty=true;
+        lastSyncErrorDetail=`Firebase 저장 실패 (${e?.code||e?.message||'원인 미확인'})`;
         setSyncStatus('⚠ 서버 저장 실패 · 기기 임시본 보관','error');
       }
       return false;
@@ -704,8 +731,9 @@ function queueRemoteSave(){
   if(syncReady)saveTimer=setTimeout(()=>writeRemoteNow('save'),350);
 }
 function save({rerender=true}={}){
-  saveLocal();
+  // Mark pending before persisting the payload, so a failed/cloud-offline save is recoverable.
   queueRemoteSave();
+  saveLocal();
   if(rerender)render();
 }
 
@@ -4507,7 +4535,7 @@ function workMemoTasks(date,includeAll=false){
     const key=`custom|${x.id}`;
     if(!seen.has(key)){seen.add(key);rows.push({key,kind:'extra',custom:x,title:x.title,done:!!x.done,skipped:false,originDate:x.originDate||'',sourceDate:date});}
   }
-  // v2.134 · 날짜별/박스별 순서만 변경합니다. 원본 이벤트/반복회차/달력 순서는 보존합니다.
+  // v2.135 · 날짜별/박스별 순서만 변경합니다. 원본 이벤트/반복회차/달력 순서는 보존합니다.
   const orders=note.taskOrder||{};
   const orderedByKind=new Map();
   for(const [kind] of WM_GROUPS){
@@ -5166,13 +5194,17 @@ function initWorkMemo(){
     // 선택한 날짜가 있다면 날짜 수는 화면 너비와 무관합니다.
     if(workMemoVisible && !wmSelectedBoardDates?.length && workMemoBoardDays()!==Number($('#wmBoard')?.style.getPropertyValue('--wm-columns')||0))renderWorkMemoPanel();
   });
-  // v2.134 · PC 마우스/펜 포인터와 모바일 터치의 같은-박스 정렬을 단일 로직으로 처리합니다.
+  // v2.135 · PC 마우스/펜 포인터와 모바일 터치의 같은-박스 정렬을 단일 로직으로 처리합니다.
   // HTML5 native drag는 터치에서 불안정하고 드롭 위치가 정확하지 않으면 정렬이 되지 않을 수 있어 사용하지 않습니다.
   let wmGesture=null;
   let wmTouchHoldTimer=0;
   let wmBlockClickUntil=0;
   const wmGestureClear=()=>{
     if(wmTouchHoldTimer){clearTimeout(wmTouchHoldTimer);wmTouchHoldTimer=0;}
+    const pid=wmGesture?.pointerId,captureEl=wmGesture?.captureEl;
+    if(pid!==undefined && captureEl?.hasPointerCapture?.(pid)){
+      try{captureEl.releasePointerCapture(pid)}catch{}
+    }
     wmGesture=null;
     panel?.querySelectorAll('.wmDayCard.wmDropTarget,.wmTask.wmDragging,.wmTask.wmSortBefore,.wmTask.wmSortAfter')
       .forEach(el=>el.classList.remove('wmDropTarget','wmDragging','wmSortBefore','wmSortAfter'));
@@ -5233,7 +5265,12 @@ function initWorkMemo(){
     if(!wasActive)return;
     wmBlockClickUntil=Date.now()+650;
     if(found?.type==='sort'){
-      wmCommitTaskReorder(gesture.sourceDate,gesture.kind,gesture.sourceKey,found.targetKey,found.after);
+      const changed=wmCommitTaskReorder(gesture.sourceDate,gesture.kind,gesture.sourceKey,found.targetKey,found.after);
+      if(changed){
+        // Save() redraws the board; show clear local feedback without implying Firebase success.
+        const info=panel?.querySelector(`[data-wm-date="${gesture.sourceDate}"] [data-wm-info]`);
+        if(info)info.textContent=syncReady?'업무 순서 변경 · 서버 저장 요청 중':'업무 순서 기기에 저장됨 · 서버 동기화 확인 필요';
+      }
     }else if(found?.type==='date'&&gesture.canMove){
       const row=workMemoTasks(gesture.sourceDate).find(x=>x.key===gesture.sourceKey);
       if(row)workMemoMoveRow(row,found.date);
@@ -5248,10 +5285,15 @@ function initWorkMemo(){
   panel?.addEventListener('pointerdown',e=>{
     if(e.pointerType==='touch'||e.button!==0)return;
     const gesture=wmCanStartGesture(e);if(!gesture)return;
-    wmGesture={...gesture,pointerId:e.pointerId,startX:e.clientX,startY:e.clientY};
+    if(wmGesture)wmGestureClear();
+    wmGesture={...gesture,pointerId:e.pointerId,startX:e.clientX,startY:e.clientY,latestX:e.clientX,latestY:e.clientY,captureEl:e.target};
+    // Capture on the original element (not on panel) to preserve label->checkbox clicks.
+    // Pointer release still arrives when the cursor is outside the original task.
+    try{e.target.setPointerCapture(e.pointerId)}catch{}
   });
   document.addEventListener('pointermove',e=>{
     if(!wmGesture||wmGesture.pointerId!==e.pointerId)return;
+    wmGesture.latestX=e.clientX;wmGesture.latestY=e.clientY;
     const dx=e.clientX-wmGesture.startX,dy=e.clientY-wmGesture.startY;
     if(!wmGesture.active){
       if(Math.hypot(dx,dy)<6)return;
@@ -5268,7 +5310,13 @@ function initWorkMemo(){
     if(wmGesture.active){e.preventDefault();e.stopPropagation();}
     wmFinishGesture(e.clientX,e.clientY);
   });
-  document.addEventListener('pointercancel',e=>{if(wmGesture?.pointerId===e.pointerId)wmGestureClear();});
+  document.addEventListener('pointercancel',e=>{
+    if(wmGesture?.pointerId!==e.pointerId)return;
+    // Some browsers cancel native dragging rather than firing pointerup.
+    // Honor the last highlighted target instead of silently resetting the order.
+    if(wmGesture.active && wmGesture.hover)wmFinishGesture(wmGesture.latestX,wmGesture.latestY);
+    else wmGestureClear();
+  });
   // iOS Safari는 HTML5 드래그를 지원하지 않으므로 꾹 누른 뒤 움직이는 touch 이벤트를 별도로 처리합니다.
   panel?.addEventListener('touchstart',e=>{
     if(e.touches.length!==1)return;
@@ -5311,6 +5359,9 @@ function initWorkMemo(){
     wmFinishGesture(t.clientX,t.clientY);
   },{passive:false});
   panel?.addEventListener('touchcancel',()=>wmGestureClear(),{passive:true});
+  panel?.addEventListener('contextmenu',e=>{
+    if(e.target.closest('.wmTask[data-wm-task]') && wmGesture?.active)e.preventDefault();
+  });
   panel?.addEventListener('dragstart',e=>{
     // 업무 카드는 custom drag로 처리; 다른 곳의 HTML5 드래그는 기존대로 둡니다.
     if(e.target.closest('.wmTask[data-wm-task]'))e.preventDefault();
@@ -7228,8 +7279,12 @@ $('#authDlg').addEventListener('cancel',e=>e.preventDefault());
 async function bindUser(user){
   const myBind=++activeBindId;
   clearTimeout(serverRetryTimer);serverRetryTimer=null;
-  currentUser=user;syncReady=false;applyingRemote=false;localDirty=false;writeInFlight=false;
-  localEditSeq=0;cloudRevision=0;cloudLegacyStamp='';syncWritePromise=null;syncConnectionError=false;
+  currentUser=user;syncReady=false;applyingRemote=false;writeInFlight=false;
+  const deviceMeta=readLocalMeta();
+  const pendingOnDevice=!!deviceMeta.pendingChanges;
+  localDirty=pendingOnDevice;
+  localEditSeq=pendingOnDevice?1:0;
+  cloudRevision=0;cloudLegacyStamp='';syncWritePromise=null;syncConnectionError=false;syncConflictHold=false;
   lastFirebaseSavedAt=null;
   clearTimeout(saveTimer);saveTimer=null;
   if(unsubscribeDoc){unsubscribeDoc();unsubscribeDoc=null;}
@@ -7250,17 +7305,39 @@ async function bindUser(user){
       if((cached.events?.length||cached.fixed?.length||cached.workMemos&&Object.keys(cached.workMemos).length) && JSON.stringify(cached)!==JSON.stringify(incoming)){
         putRecoveryCopy(cached,'서버 최신 데이터 불러오기 전 기기 저장본');
       }
-      applyCloudState(remoteData);
-      syncReady=true;
-      setSyncStatus(`✓ 서버 ${cloudClockLabel(lastFirebaseSavedAt)}`,'saved');
+      const hasUnsyncedDifference=pendingOnDevice && JSON.stringify(cached)!==JSON.stringify(incoming);
+      if(hasUnsyncedDifference){
+        const serverRev=Math.max(0,Number(remoteData.revision)||0);
+        const serverStamp=timestampStamp(remoteData.updatedAt);
+        const sameBase=Number(deviceMeta.pendingBaseRevision)===serverRev &&
+          (serverRev>0 || String(deviceMeta.pendingBaseStamp||'')===serverStamp);
+        setCloudVersion(remoteData);
+        if(sameBase){
+          // Server still has the version edited on this device: safely retry the saved local changes.
+          syncReady=true;localDirty=true;
+          setSyncStatus('기기 미저장 변경 서버 복구 중…','saving');
+        }else{
+          putRecoveryCopy(cached,'서버와 기기 미저장본이 달라 자동 동기화 중단');
+          syncConflictHold=true;syncReady=false;localDirty=true;
+          lastSyncErrorDetail='서버 자료와 기기에 저장된 미동기화 변경사항이 다릅니다. 어느 쪽도 자동으로 덮어쓰지 않았습니다. 현재 기기에서 JSON 백업을 받아 보관하세요.';
+          setSyncStatus('⚠ 동기화 충돌 · 기기 변경본 보호 중','error');
+          return;
+        }
+      }else{
+        applyCloudState(remoteData);
+        syncReady=true;
+        lastSyncErrorDetail='';
+        setSyncStatus(`✓ 서버 ${cloudClockLabel(lastFirebaseSavedAt)}`,'saved');
+      }
     }else{
       // A genuinely new account has no cloud document yet.
       syncReady=true;
       localDirty=true;localEditSeq++;
       await writeRemoteNow('first');
     }
+    if(pendingOnDevice && localDirty && syncReady)queuePendingCloudSave();
     unsubscribeDoc=onSnapshot(ref,{includeMetadataChanges:true},snap2=>{
-      if(myBind!==activeBindId || currentUser?.uid!==user.uid)return;
+      if(myBind!==activeBindId || currentUser?.uid!==user.uid || syncConflictHold)return;
       if(snap2.metadata.fromCache){
         if(!navigator.onLine){syncReady=false;setSyncStatus('⚠ 오프라인 · 서버 최신 여부 확인 불가','offline');}
         return;
@@ -7277,9 +7354,11 @@ async function bindUser(user){
       // Do not destroy local unsaved changes while a write is in progress.
       if(localDirty || writeInFlight){
         if(!writeInFlight && !syncWritePromise && changed){
-          putRecoveryCopy(state,'서버에 더 최근 데이터가 있어 미저장 기기본 보관');
-          localDirty=false;applyCloudState(payload);
-          setSyncStatus('⚠ 다른 기기 최신본 적용 · 이전본 보관','error');
+          // Important: do NOT replace a freshly reordered local board with a server snapshot.
+          putRecoveryCopy(state,'서버 최신본과 기기 미저장 변경 충돌');
+          syncConflictHold=true;syncReady=false;localDirty=true;
+          lastSyncErrorDetail='다른 기기에 새 저장본이 있습니다. 현재 기기의 변경 내용을 보존했으며 자동 덮어쓰기를 중단했습니다. JSON 백업 후 변경을 확인해 주세요.';
+          setSyncStatus('⚠ 서버 충돌 · 기기 변경본 보호 중','error');
         }else if(!writeInFlight && !syncWritePromise){
           queuePendingCloudSave();
         }
@@ -7293,6 +7372,7 @@ async function bindUser(user){
       setSyncStatus(`✓ 서버 ${cloudClockLabel(lastFirebaseSavedAt)}`,'saved');
     },err=>{
       console.error(err);syncReady=false;syncConnectionError=true;
+      lastSyncErrorDetail=`Firebase 수신 실패 (${err?.code||err?.message||'원인 미확인'})`;
       setSyncStatus('⚠ 서버 동기화 중단 · 재연결 중','error');
       serverRetryTimer=setTimeout(()=>{if(myBind===activeBindId&&currentUser?.uid===user.uid)bindUser(user);},10000);
     });
@@ -7300,6 +7380,7 @@ async function bindUser(user){
     console.error('Firebase latest-read failed',err);
     if(myBind!==activeBindId)return;
     syncReady=false;syncConnectionError=true;
+    lastSyncErrorDetail=`Firebase 최신본 조회 실패 (${err?.code||err?.message||'원인 미확인'})`;
     // Keep local cache visible, but do not silently label it as the latest cloud copy.
     setSyncStatus('⚠ 서버 확인 실패 · 기기 임시본만 표시','error');
     serverRetryTimer=setTimeout(()=>{if(myBind===activeBindId&&currentUser?.uid===user.uid)bindUser(user);},10000);
@@ -7322,7 +7403,7 @@ onAuthStateChanged(auth,async user=>{
     $('#cloudLoading').classList.remove('hidden');
     try{ await bindUser(user); } finally { $('#cloudLoading').classList.add('hidden'); }
   }else{
-    clearTimeout(serverRetryTimer);++activeBindId;currentUser=null;syncReady=false;remoteRef=null;lastFirebaseSavedAt=null;lastLocalSavedAt=null;localDirty=false;writeInFlight=false;cloudRevision=0;cloudLegacyStamp='';syncWritePromise=null;
+    clearTimeout(serverRetryTimer);++activeBindId;currentUser=null;syncReady=false;remoteRef=null;lastFirebaseSavedAt=null;lastLocalSavedAt=null;localDirty=false;writeInFlight=false;cloudRevision=0;cloudLegacyStamp='';syncWritePromise=null;syncConflictHold=false;lastSyncErrorDetail='';
     if(unsubscribeDoc){unsubscribeDoc();unsubscribeDoc=null;}
     state=defaultState();render();authMessage('');setSyncStatus('로그인 필요','offline');openDialog($('#authDlg'));
   }
@@ -7352,7 +7433,7 @@ function downloadBackup(){
   const now=new Date();
   const payload={
     type:'my-calendar-backup',
-    appVersion:'2.134',
+    appVersion:'2.135',
     exportedAt:now.toISOString(),
     accountEmail:currentUser.email||'',
     state
@@ -7375,6 +7456,8 @@ async function restoreBackupFile(file){
     if(!confirm('이 백업으로 현재 캘린더 데이터를 덮어쓸까요? 현재 Firebase 데이터도 같은 내용으로 변경됩니다.')) return;
     applyingRemote=true; state=restored; saveLocal(); render(); applyingRemote=false;
     localDirty=true;localEditSeq++;
+    // The restored snapshot is local until Firebase confirms receipt.
+    saveLocal();
     if(syncReady && remoteRef){
       const ok=await writeRemoteNow('restore');
       if(ok) alert('백업을 복원하고 Firebase에 저장했습니다.');
