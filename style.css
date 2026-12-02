@@ -4607,3 +4607,32 @@ body.wmBoardPointerSorting,body.wmBoardPointerSorting *{user-select:none!importa
 .syncConflictRow select{width:auto;max-width:100%;font-size:12px;padding:5px}
 .syncMergeDlg menu{flex-wrap:wrap}
 @media(max-width:550px){.syncMergeDlg menu>button{flex:1 1 auto}.syncMergeDlg menu span{display:none}}
+
+/* v2.138 · 특정 캘린더 납부일정의 전달/납부 2단계 */
+.calTwoStageOpt{display:block;padding:8px 10px;border:1px solid #e3e7ed;border-radius:5px;background:#fafcff;font-size:12px}
+.calTwoStageOpt>input{width:15px;height:15px;vertical-align:middle}
+.calTwoStageOpt small{display:block;color:#727f8f;font-size:11px;padding-left:22px}
+.paymentStageControls{display:inline-flex;align-items:center;gap:5px;flex-wrap:wrap;flex:0 0 auto;white-space:nowrap;font-size:10px;color:#526477}
+.paymentStageControls>label{display:inline-flex!important;align-items:center!important;gap:2px!important;flex:0 0 auto!important;min-width:max-content!important;cursor:pointer}
+.paymentStageControls input[type=checkbox]{width:13px!important;height:13px!important;min-width:13px;flex:0 0 13px;accent-color:#628a78;margin:0!important}
+.paymentStageControls input:disabled{opacity:.5;cursor:default}
+.wmPanel .wmTask.paymentTwoStage{gap:4px;align-items:center}
+.wmPanel .wmTask.paymentTwoStage .wmPaymentTitle{display:inline-flex;align-items:center;flex:1 1 100px;min-width:0;gap:3px}
+.wmPanel .wmTask.paymentTwoStage .wmTaskLabel{text-decoration:none!important;color:inherit!important}
+/* 전달완료: 배경만 연하게. 납부완료: 배경과 글씨를 모두 연하게. */
+.wmPanel .wmTask.paymentTwoStage.paymentDelivered:not(.done),
+.wmPanel .wmTask.paymentTwoStage.done{background:#f0f1f3!important;opacity:1!important}
+.wmPanel .wmTask.paymentTwoStage.paymentDelivered:not(.done) .wmTaskLabel{color:inherit!important;opacity:1!important}
+.wmPanel .wmTask.paymentTwoStage.done .wmTaskLabel{color:#9ba4ad!important;opacity:1!important;text-decoration:none!important}
+.paymentRow.paymentTwoStage{grid-template-columns:auto minmax(0,1fr)}
+.paymentRow.paymentTwoStage .paymentStageControls{padding:2px;gap:4px}
+.paymentRow.paymentTwoStage.paymentDelivered:not(.paid),.paymentRow.paymentTwoStage.paid{background:#f0f1f3!important;opacity:1!important}
+.paymentRow.paymentTwoStage.paid .paymentOpen b,.paymentRow.paymentTwoStage.paid .paymentOpen small{color:#9ba4ad!important}
+.paymentRow.paymentTwoStage.paymentDelivered:not(.paid) .paymentOpen b{color:inherit!important}
+.item.paymentTwoStage.paymentDelivered:not(.done),.item.paymentTwoStage.done{background:#f0f1f3!important;opacity:1!important}
+.item.paymentTwoStage.paymentDelivered:not(.done) .itemTitle{color:inherit!important;opacity:1!important;text-decoration:none!important}
+.item.paymentTwoStage.done .itemTitle{color:#9ba4ad!important;text-decoration:none!important}
+.wmPopupTask.paymentTwoStage.paymentDelivered:not(.completed),.wmPopupTask.paymentTwoStage.completed{background:#f0f1f3!important;opacity:1!important}
+.wmPopupTask.paymentTwoStage.paymentDelivered:not(.completed) .wmPopupTaskMain{color:inherit!important}
+.wmPopupTask.paymentTwoStage.completed .wmPopupTaskMain{color:#9ba4ad!important}
+@media(max-width:800px){.paymentStageControls{gap:4px;font-size:10px}}

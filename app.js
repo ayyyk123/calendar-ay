@@ -1,4 +1,4 @@
-import { createTimetableFeature, defaultTimetable, normalizeTimetable } from './timetable.js?v=2.137';
+import { createTimetableFeature, defaultTimetable, normalizeTimetable } from './timetable.js?v=2.138';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
 import {
   getAuth, setPersistence, browserLocalPersistence, onAuthStateChanged,
@@ -91,7 +91,7 @@ function normalizeHeaderGoalColors(raw,goalCount){
 }
 
 const defaultState = () => ({
-  version: '2.137',
+  version: '2.138',
   calendars: [
     {id:'work',name:'아도라블',color:'#bfe8c9',order:1,period:'오전',capacity:5,capacityUnknown:false,capacityByDay:Object.fromEntries([0,1,2,3,4,5,6].map(d=>[d,{hours:d===0||d===6?0:5,unknown:false}])),parentId:''},
     {id:'personal',name:'개인업무',color:'#d9d9d9',order:2,period:'오후',capacity:3,capacityUnknown:false,capacityByDay:Object.fromEntries([0,1,2,3,4,5,6].map(d=>[d,{hours:d===0||d===6?0:3,unknown:false}])),parentId:''},
@@ -381,7 +381,8 @@ function normalizeState(raw){
         const src=c.capacityByDay?.[d]??c.capacityByDay?.[String(d)];
         return [d,{hours:Number(src?.hours ?? c.capacity ?? 0)||0,unknown:src?.unknown!==undefined?!!src.unknown:!!c.capacityUnknown}];
       })),
-      parentId:typeof c.parentId==='string'?c.parentId:''
+      parentId:typeof c.parentId==='string'?c.parentId:'',
+      paymentTwoStage:!!c.paymentTwoStage
     }
   )) : d.calendars;
   const ids = new Set(calendars.map(c=>c.id));
@@ -397,7 +398,7 @@ function normalizeState(raw){
     }
   });
   return {
-    version: '2.137',
+    version: '2.138',
     calendars,
     timetable: normalizeTimetable(s.timetable),
     trash: Array.isArray(s.trash) ? s.trash.filter(x=>x && x.id && x.type && x.title && x.deletedAt).slice(0,50).map(x=>({...x})) : [],
@@ -424,6 +425,8 @@ function normalizeState(raw){
       repeatRule:e.repeatRule||null,
       paymentAmount:Math.max(0,Number(e.paymentAmount)||0),
       paymentMethod:typeof e.paymentMethod==='string'?e.paymentMethod:'',
+      paymentDelivered:!!e.paymentDelivered,
+      paymentDeliveredDates:Array.isArray(e.paymentDeliveredDates)?[...new Set(e.paymentDeliveredDates.map(String).filter(v=>/^\d{4}-\d{2}-\d{2}$/.test(v)))]:[],
       prepEnabled:!!e.prepEnabled,
       prepDeadline:typeof e.prepDeadline==='string'&&e.prepDeadline?e.prepDeadline:(e.date||''),
       prepMode:e.prepMode==='custom'?'custom':'auto',
@@ -1526,6 +1529,45 @@ function isDone(e){
   if((e.repeat||'none')==='none') return !!e.done;
   return (e.doneDates||[]).includes(e._occurrenceStart||e.date);
 }
+// v2.138 · 선택한 캘린더의 납부일정에만 2단계 상태를 적용합니다.
+// 기존 납부완료(done/doneDates)는 변경하지 않고 전달완료만 추가 저장합니다.
+function isTwoStagePayment(e){
+  return !!e && e.kind==='payment' && !!state.calendars.find(c=>c.id===e.calId)?.paymentTwoStage;
+}
+function isPaymentDelivered(e,occ=''){
+  if(!e || e.kind!=='payment')return false;
+  const key=occ||e._occurrenceStart||e.date;
+  const v={...e,_occurrenceStart:key};
+  if(isSkipped(v))return false;
+  // 구버전에서 이미 납부완료된 것은 전달완료까지 한 것으로 간주합니다.
+  if(isDone(v))return true;
+  return (e.repeat||'none')==='none' ? !!e.paymentDelivered : !!e.paymentDeliveredDates?.includes(key);
+}
+function setPaymentDelivered(e,occ,value){
+  const key=occ||e.date;
+  if(!value && isDone({...e,_occurrenceStart:key}))setOccurrenceDoneState(e,key,false);
+  if(value)clearSkipped(e,key);
+  if((e.repeat||'none')==='none') e.paymentDelivered=!!value;
+  else{
+    const keys=new Set(e.paymentDeliveredDates||[]);
+    value?keys.add(key):keys.delete(key);
+    e.paymentDeliveredDates=[...keys].sort();
+  }
+}
+function togglePaymentDelivered(id,occ){
+  const e=state.events.find(x=>x.id===id);
+  if(!isTwoStagePayment(e))return;
+  const key=occ||e.date;
+  setPaymentDelivered(e,key,!isPaymentDelivered({...e,_occurrenceStart:key},key));
+  save();
+}
+function paymentStageHtml(e,occ,scope='board'){
+  const delivered=isPaymentDelivered(e,occ),paid=isDone({...e,_occurrenceStart:occ});
+  const key=esc(workMemoRef({...e,_occurrenceStart:occ}));
+  const deliveryAttr=scope==='sidebar'?'data-payment-stage="delivered"':scope==='popup'?`data-wm-popup-delivery="${key}"`:`data-wm-delivery="${key}"`;
+  const paidAttr=scope==='sidebar'?'data-payment-stage="paid"':scope==='popup'?`data-wm-popup-paid="${key}"`:`data-wm-paid="${key}"`;
+  return `<span class="paymentStageControls" role="group" aria-label="납부 진행 상태"><label title="전달완료"><input type="checkbox" ${deliveryAttr} ${delivered?'checked':''}><span>전달</span></label><label title="납부완료"><input type="checkbox" ${paidAttr} ${paid?'checked':''} ${!delivered?'disabled':''}><span>납부</span></label></span>`;
+}
 function repeatShort(e){
   if((e.repeat||'none')==='none') return '';
   return '↻';
@@ -1663,6 +1705,8 @@ function eventItemHtml(e, compact=false){
   const missed=prepDay?preparationEntryMissed(e,e._prepKey):false, skipped=!prepDay&&isSkipped(e), checkable=e.kind!=='anniversary' && !prepDay;
   const recurring=(e.repeat||'none')!=='none';
   const payment=e.kind==='payment';
+  const paymentTwoStage=payment&&isTwoStagePayment(e);
+  const paymentDelivered=paymentTwoStage&&isPaymentDelivered(e,e._occurrenceStart||e.date);
   const checklist=prepDay?[]:checklistItems(e), checklistState=prepDay?{done:0,total:0}:checklistProgress(e);
   const durationPrefix=(!prepDay && !payment && !e.noDuration && duration(e)>0)?`(${fmtH(duration(e))}) `:'';
   const timePrefix=(!prepDay && !e.allDay && e.start)?`${e.start}${e.end?`–${e.end}`:''} `:'';
@@ -1700,7 +1744,7 @@ function eventItemHtml(e, compact=false){
   const repeatBadge=!prepDay&&recurring?`<span class="repeatMark" title="${esc(repeatRuleLabel(e))}">↻</span>`:'';
   const carryBadge=inLabel?`<span class="carryBadge carryIn" title="${esc(inLabel)}">↪</span>`:'';
   const amountInline=!prepDay&&payment&&Number(e.paymentAmount)>0?`<span class="inlineMeta">₩${Number(e.paymentAmount).toLocaleString('ko-KR')}</span>`:'';
-  return `<div class="item ${done?'done':''} ${skipped?'skipped':''} ${missed?'prepMissedItem':''} kind-${esc(e.kind||'event')} ${recurring&&!prepDay?'recurringItem':''} ${payment&&!prepDay?'paymentItem':''} ${e.fixedId?'manualPlacedItem':''} ${e.flexibleId?'flexiblePlacedItem':''} ${inLabel?'carriedIn':''} ${outRecord?'carriedOut':''} ${prepDay?'prepDayItem':''} ${prepDeadlineDay?'prepDeadlineDayItem':''} ${deadlineItem?'prepDeadlineItem':''} ${deadlineItem&&deadlineComplete?'prepDeadlineComplete':''} ${deadlineItem&&deadlineClosed&&!deadlineComplete?'prepDeadlineClosed':''}" draggable="${drag}" data-eid="${esc(e.id)}" data-occurrence="${esc(e._occurrenceStart||e.date)}" data-render-date="${esc(renderDate)}" data-cal-id="${esc(e.calId)}" data-lane="${payment?'payment':'work'}" data-prep-day="${prepDay?'1':''}" data-prep-completed="${prepDay?(done?'yes':'no'):''}" data-prep-key="${prepDay?esc(e._prepKey||''):''}" data-prep-source-date="${prepDay?esc(e._prepSourceDate||''):''}" data-prep-type="${prepDay?esc(e._prepType||''):''}" data-prep-rule-id="${prepDay?esc(e._prepRuleId||''):''}" data-prep-event="${e.prepEnabled?'1':''}" data-purchase-due="${purchaseDue?'1':''}" data-purchase-id="${purchaseDue?esc(e.purchaseId||''):''}" style="--item-color:${esc(c.color)};border-left-color:${esc(c.color)};${prepDay&&done?'background:#f1f3f5!important;box-shadow:none!important;opacity:.66!important;border-color:#d8dfe5!important;':''}">
+  return `<div class="item ${done?'done':''} ${paymentTwoStage?'paymentTwoStage':''} ${paymentDelivered?'paymentDelivered':''} ${skipped?'skipped':''} ${missed?'prepMissedItem':''} kind-${esc(e.kind||'event')} ${recurring&&!prepDay?'recurringItem':''} ${payment&&!prepDay?'paymentItem':''} ${e.fixedId?'manualPlacedItem':''} ${e.flexibleId?'flexiblePlacedItem':''} ${inLabel?'carriedIn':''} ${outRecord?'carriedOut':''} ${prepDay?'prepDayItem':''} ${prepDeadlineDay?'prepDeadlineDayItem':''} ${deadlineItem?'prepDeadlineItem':''} ${deadlineItem&&deadlineComplete?'prepDeadlineComplete':''} ${deadlineItem&&deadlineClosed&&!deadlineComplete?'prepDeadlineClosed':''}" draggable="${drag}" data-eid="${esc(e.id)}" data-occurrence="${esc(e._occurrenceStart||e.date)}" data-render-date="${esc(renderDate)}" data-cal-id="${esc(e.calId)}" data-lane="${payment?'payment':'work'}" data-prep-day="${prepDay?'1':''}" data-prep-completed="${prepDay?(done?'yes':'no'):''}" data-prep-key="${prepDay?esc(e._prepKey||''):''}" data-prep-source-date="${prepDay?esc(e._prepSourceDate||''):''}" data-prep-type="${prepDay?esc(e._prepType||''):''}" data-prep-rule-id="${prepDay?esc(e._prepRuleId||''):''}" data-prep-event="${e.prepEnabled?'1':''}" data-purchase-due="${purchaseDue?'1':''}" data-purchase-id="${purchaseDue?esc(e.purchaseId||''):''}" style="--item-color:${esc(c.color)};border-left-color:${esc(c.color)};${prepDay&&done?'background:#f1f3f5!important;box-shadow:none!important;opacity:.66!important;border-color:#d8dfe5!important;':''}">
     <div class="itemRow">${dragHandle}${!prepDay&&e.important?`<button type="button" class="importanceBtn on" data-action="importance" aria-label="중요 표시 해제" title="중요 표시 해제">★</button>`:''}${mainCheck}${missed?`<span class="prepMissedMark" title="못함">✕</span>`:''}<div class="itemTitle" title="${esc(tooltip)}">${timePrefix}<span class="durationPrefix">${esc(durationPrefix)}</span>${!prepDay&&payment?'₩ ':(!checkable&&!prepDay?kindPrefix(e):'')}${esc(shownTitle)}</div>${skipped?'<span class="skipBadge" title="안 함 · 기록은 유지됨">안 함</span>':''}${amountInline}${repeatBadge}${carryBadge}${checklistButton}</div>
     ${expanded?checklistHtml(e,false):''}
   </div>`;
@@ -2374,10 +2418,11 @@ function renderPayments(){
       const doneSet=new Set(e.doneDates||[]);
       for(const occ of starts){
         const done=(e.repeat||'none')==='none'?!!e.done:doneSet.has(occ);
+        const twoStage=isTwoStagePayment(e),delivered=twoStage&&isPaymentDelivered(e,occ);
         const c=cal(e.calId);
         const amount=Number(e.paymentAmount)>0?`₩${Number(e.paymentAmount).toLocaleString('ko-KR')}`:'금액 미입력';
         const method=e.paymentMethod?` · ${esc(e.paymentMethod)}`:'';
-        (isArchived ? (sortKey,html)=>archiveRows.push({sortKey,html}) : (sortKey,html)=>push(e.calId,sortKey,html))(occ,`<div class="paymentRow ${done?'paid':''}" data-eid="${esc(e.id)}" data-occ="${esc(occ)}" style="border-left-color:${esc(c.color)}"><button type="button" class="paymentCheck" title="${done?'납부완료 취소':'납부완료 체크'}">${done?'☑':'☐'}</button><button type="button" class="paymentOpen"><b>${e.important?'★ ':''}${esc(e.title)}</b><small>${esc(occ)} · ${amount}${method}${(e.repeat||'none')!=='none'?` · ${esc(repeatRuleLabel(e))}`:''}</small></button></div>`);
+        (isArchived ? (sortKey,html)=>archiveRows.push({sortKey,html}) : (sortKey,html)=>push(e.calId,sortKey,html))(occ,`<div class="paymentRow ${done?'paid':''} ${twoStage?'paymentTwoStage':''} ${delivered?'paymentDelivered':''}" data-eid="${esc(e.id)}" data-occ="${esc(occ)}" style="border-left-color:${esc(c.color)}">${twoStage?paymentStageHtml(e,occ,'sidebar'):`<button type="button" class="paymentCheck" title="${done?'납부완료 취소':'납부완료 체크'}">${done?'☑':'☐'}</button>`}<button type="button" class="paymentOpen"><b>${e.important?'★ ':''}${esc(e.title)}</b><small>${esc(occ)} · ${amount}${method}${(e.repeat||'none')!=='none'?` · ${esc(repeatRuleLabel(e))}`:''}</small></button></div>`);
       }
     }else{
       // 이동된 반복 납부 회차가 이번 달에 있으면 원본의 제외 회차를
@@ -2411,6 +2456,7 @@ function renderPayments(){
   const toggle=$('#togglePayment'); if(toggle){ toggle.textContent=collapsed?'▸':'▾'; toggle.title=collapsed?'납부일정 펼치기':'납부일정 접기'; }
   $$('.paymentRow').forEach(row=>{
     row.querySelector('.paymentCheck')?.addEventListener('click',ev=>{ ev.stopPropagation(); if(row.classList.contains('paymentNoMonth')) return; toggleDone(row.dataset.eid,row.dataset.occ); });
+    row.querySelectorAll('[data-payment-stage]').forEach(ch=>ch.addEventListener('change',ev=>{ev.stopPropagation();if(ch.dataset.paymentStage==='delivered')togglePaymentDelivered(row.dataset.eid,row.dataset.occ);else toggleDone(row.dataset.eid,row.dataset.occ);}));
     row.querySelector('.paymentOpen')?.addEventListener('click',()=>openEvent(row.dataset.occ,row.dataset.eid));
   });
   bindSidebarCalendarGroupToggles(box);
@@ -2987,6 +3033,9 @@ function openEventPopover(anchor,id,occ){
   const canComplete=true;
   doneWrap.classList.toggle('hidden',false);
   done.checked=!!isDone(e); doneText.textContent=base.kind==='payment'?'납부완료':'완료';
+  done.disabled=isTwoStagePayment(base)&&!isPaymentDelivered(e,occurrence);
+  const delivery=$('#eventPopoverDeliveryWrap');
+  if(delivery){delivery.classList.toggle('hidden',!isTwoStagePayment(base));$('#eventPopoverDelivery').checked=isPaymentDelivered(e,occurrence);}
   const skipBtn=$('#eventPopoverSkip');
   skipBtn?.classList.toggle('hidden',!canSkipEvent(base));
   refreshSkipButton(skipBtn,isSkipped(e));
@@ -3003,6 +3052,11 @@ $('#eventPopoverEdit').onclick=()=>{
   closeEventPopover(); openEvent(occ,id);
 };
 $('#eventPopoverPlan').onclick=()=>{ const {id,occ}=eventPopoverState; if(!id) return; closeEventPopover(); openPreparationPlan(id,occ||''); };
+$('#eventPopoverDelivery').onchange=()=>{
+  const {id,occ}=eventPopoverState;const ev=state.events.find(x=>x.id===id);
+  if(!isTwoStagePayment(ev))return;
+  togglePaymentDelivered(id,occ||ev.date);closeEventPopover();
+};
 $('#eventPopoverDone').onchange=()=>{
   const {id,occ}=eventPopoverState; if(!id) return;
   const ev=state.events.find(x=>x.id===id); if(!ev) return;
@@ -3240,16 +3294,18 @@ function moveRecurringOccurrenceOnly(e,newDate,occ){
   if(!e.excludedDates.includes(occ)) e.excludedDates.push(occ);
   const wasDone=(e.doneDates||[]).includes(occ);
   const wasSkipped=(e.skipDates||[]).includes(occ);
+  const wasDelivered=isPaymentDelivered(e,occ);
   const movedChecklistDone=Array.isArray(e.checklistDoneByDate?.[occ])?[...e.checklistDoneByDate[occ]]:[];
   // Preserve the original work-board group when splitting a recurring occurrence.
   // Without this, a monthly payment moved one day earlier becomes repeat='none'
   // and is incorrectly rendered as an extra task.
   const sourceGroup=workMemoGroup(e);
-  const detached={...structuredClone(e),id:uid(),date:newDate,endDate:ds(add(parse(newDate),span)),repeat:'none',repeatRule:null,excludedDates:[],done:wasDone,doneDates:[],skipDates:wasSkipped?[newDate]:[],checklistDoneByDate:movedChecklistDone.length?{[newDate]:movedChecklistDone}:{},orderByDate:{},repeatOrder:0,fixedId:null,detachedFromRepeatId:e.id,detachedOccurrence:occ,
+  const detached={...structuredClone(e),id:uid(),date:newDate,endDate:ds(add(parse(newDate),span)),repeat:'none',repeatRule:null,excludedDates:[],done:wasDone,doneDates:[],paymentDelivered:wasDelivered,paymentDeliveredDates:[],skipDates:wasSkipped?[newDate]:[],checklistDoneByDate:movedChecklistDone.length?{[newDate]:movedChecklistDone}:{},orderByDate:{},repeatOrder:0,fixedId:null,detachedFromRepeatId:e.id,detachedOccurrence:occ,
     memoCategory:sourceGroup,memoEnabled:sourceGroup!=='off'};
   if(e.checklistDoneByDate?.[occ]) delete e.checklistDoneByDate[occ];
   clearSkipped(e,occ);
   e.doneDates=(e.doneDates||[]).filter(d=>d!==occ);
+  e.paymentDeliveredDates=(e.paymentDeliveredDates||[]).filter(d=>d!==occ);
   detached.carryoverHistory=[];
   state.events.push(detached);
 }
@@ -3268,6 +3324,7 @@ function moveRecurringFuture(e,newDate,occ){
   }
   future.excludedDates=shiftedDateArray(e.excludedDates,delta,d=>String(d)>=occ);
   future.doneDates=shiftedDateArray(e.doneDates,delta,d=>String(d)>=occ);
+  future.paymentDeliveredDates=shiftedDateArray(e.paymentDeliveredDates,delta,d=>String(d)>=occ);
   future.skipDates=shiftedDateArray(e.skipDates,delta,d=>String(d)>=occ);
   future.checklistDoneByDate=shiftedDateMap(e.checklistDoneByDate,delta,d=>String(d)>=occ);
   future.orderByDate=shiftedDateMap(e.orderByDate,delta,d=>String(d)>=occ);
@@ -3282,6 +3339,7 @@ function moveRecurringFuture(e,newDate,occ){
     e.repeatRule=pastRule;
     e.excludedDates=(e.excludedDates||[]).filter(d=>String(d)<occ);
     e.doneDates=(e.doneDates||[]).filter(d=>String(d)<occ);
+    e.paymentDeliveredDates=(e.paymentDeliveredDates||[]).filter(d=>String(d)<occ);
     e.skipDates=(e.skipDates||[]).filter(d=>String(d)<occ);
     e.checklistDoneByDate=Object.fromEntries(Object.entries(e.checklistDoneByDate||{}).filter(([k])=>k<occ));
     e.orderByDate=Object.fromEntries(Object.entries(e.orderByDate||{}).filter(([k])=>k<occ));
@@ -3297,6 +3355,7 @@ function moveRecurringWholeSeries(e,newDate,occ){
   e.repeatRule=shiftedRule;
   e.excludedDates=shiftedDateArray(e.excludedDates,delta);
   e.doneDates=shiftedDateArray(e.doneDates,delta);
+  e.paymentDeliveredDates=shiftedDateArray(e.paymentDeliveredDates,delta);
   e.skipDates=shiftedDateArray(e.skipDates,delta);
   e.checklistDoneByDate=shiftedDateMap(e.checklistDoneByDate,delta);
   e.orderByDate=shiftedDateMap(e.orderByDate,delta);
@@ -3426,7 +3485,9 @@ function toggleDone(id,occ){
     return;
   }
   const key=occ||e.date;
-  setOccurrenceDoneState(e,key,!isDone({...e,_occurrenceStart:key}));
+  const next=!isDone({...e,_occurrenceStart:key});
+  if(next && isTwoStagePayment(e))setPaymentDelivered(e,key,true);
+  setOccurrenceDoneState(e,key,next);
   save();
 }
 function toggleSkip(id,occ){
@@ -3440,6 +3501,7 @@ function toggleSkip(id,occ){
   }else{
     // The user did not finish this task. A saved checklist or done flag must not count as completed.
     setOccurrenceDoneState(e,key,false);
+    if(isTwoStagePayment(e))setPaymentDelivered(e,key,false);
     if(e.checklistDoneByDate?.[key]) delete e.checklistDoneByDate[key];
     e.skipDates=[...new Set([...e.skipDates,key])].sort();
   }
@@ -4633,7 +4695,8 @@ function refreshWorkGroupPopup(){
   pop.innerHTML=`<div class="wmGroupPopupHeader"><strong>${esc(workMemoShortDate(date))} ${esc(label)} <small>${esc(workMemoStats(rows).label)}</small></strong><button type="button" data-wm-popup-close aria-label="목록 닫기">✕</button></div><details class="wmGroupPopupDetails" data-wm-fold-key="${esc(popupFoldKey)}"${wmFoldOpen(popupFoldKey)}><summary class="wmGroupPopupFold">${esc(label)} 목록 <b>${rows.length}건</b></summary><p class="wmGroupPopupHelp">미완료 업무를 잡아 달력의 다른 날짜로 드래그하세요. 휴대폰은 날짜를 선택해 이동할 수 있어요.</p><div class="wmGroupPopupList">${rows.length?rows.map(row=>{
     const moveable=!row.done && !row.skipped && (!!row.e || !!row.custom);
     const origin=row.originDate&&row.originDate!==date?` <small>(${esc(workMemoShortDate(row.originDate))})</small>`:'';
-    return `<div class="wmPopupTask ${row.done?'completed':''} ${row.skipped?'skipped':''}" data-wm-popup-key="${esc(row.key)}" ${moveable?'draggable="true"':''}><div class="wmPopupTaskMain"><input type="checkbox" data-wm-popup-check="${esc(row.key)}" ${row.done?'checked':''} ${(row.e?.kind==='anniversary'||row.skipped)?'disabled':''}><span title="${moveable?'드래그해서 날짜 이동':''}">${moveable?'<span class="wmDragGrip">⠿</span> ':''}${workMemoStarMarkup(row)}${esc(row.title)}${origin}</span></div>${workMemoSubtasksMarkup(row)}<div class="wmPopupTaskActions">${row.skipped?'<span class="wmSkippedMark">안 함</span>':''}${row.e&&canSkipEvent(row.e)?`<button type="button" class="wmSkipAction ${row.skipped?'active':''}" data-wm-popup-skip aria-label="${row.skipped?'미완료로 되돌리기':'안 함으로 기록'}" title="${row.skipped?'미완료로 되돌리기':'안 함으로 기록 · 삭제되지 않음'}">${row.skipped?'↶':'×'}</button>`:''}<button type="button" data-wm-popup-edit>✎ 수정·삭제</button>${moveable?`<input type="date" aria-label="이동할 날짜" value="${date}"><button type="button" data-wm-popup-move>이동</button>`:''}</div></div>`;
+    const twoStage=!!row.e&&isTwoStagePayment(row.e), delivered=twoStage&&isPaymentDelivered(row.e,row.e._occurrenceStart||row.e.date);
+    return `<div class="wmPopupTask ${row.done?'completed':''} ${twoStage?'paymentTwoStage':''} ${delivered?'paymentDelivered':''} ${row.skipped?'skipped':''}" data-wm-popup-key="${esc(row.key)}" ${moveable?'draggable="true"':''}><div class="wmPopupTaskMain">${twoStage?paymentStageHtml(row.e,row.e._occurrenceStart||row.e.date,'popup'):`<input type="checkbox" data-wm-popup-check="${esc(row.key)}" ${row.done?'checked':''} ${(row.e?.kind==='anniversary'||row.skipped)?'disabled':''}>`}<span title="${moveable?'드래그해서 날짜 이동':''}">${moveable?'<span class="wmDragGrip">⠿</span> ':''}${workMemoStarMarkup(row)}${esc(row.title)}${origin}</span></div>${workMemoSubtasksMarkup(row)}<div class="wmPopupTaskActions">${row.skipped?'<span class="wmSkippedMark">안 함</span>':''}${row.e&&canSkipEvent(row.e)?`<button type="button" class="wmSkipAction ${row.skipped?'active':''}" data-wm-popup-skip aria-label="${row.skipped?'미완료로 되돌리기':'안 함으로 기록'}" title="${row.skipped?'미완료로 되돌리기':'안 함으로 기록 · 삭제되지 않음'}">${row.skipped?'↶':'×'}</button>`:''}<button type="button" data-wm-popup-edit>✎ 수정·삭제</button>${moveable?`<input type="date" aria-label="이동할 날짜" value="${date}"><button type="button" data-wm-popup-move>이동</button>`:''}</div></div>`;
   }).join(''):'<div class="wmGroupPopupEmpty">해당 날짜의 업무가 없습니다.</div>'}</div></details>`;
   pop.classList.remove('hidden');
   const list=pop.querySelector('.wmGroupPopupList');if(list)list.scrollTop=currentScroll;
@@ -4672,6 +4735,8 @@ function initWorkGroupPopup(){
     if(!workGroupPopupState)return;
     const sub=e.target.closest('[data-wm-subcheck]');
     if(sub){workMemoToggleSubtask(sub.dataset.wmSubcheck,sub.dataset.wmSubid,workGroupPopupState.date);return;}
+    const stage=e.target.closest('[data-wm-popup-delivery],[data-wm-popup-paid]');
+    if(stage){const row=workMemoTasks(workGroupPopupState.date).find(x=>x.key===stage.dataset.wmPopupDelivery||x.key===stage.dataset.wmPopupPaid);if(row?.e){if(stage.hasAttribute('data-wm-popup-delivery'))togglePaymentDelivered(row.e.id,row.e._occurrenceStart||row.e.date);else toggleDone(row.e.id,row.e._occurrenceStart||row.e.date);refreshWorkGroupPopup();}return;}
     const check=e.target.closest('[data-wm-popup-check]');if(!check)return;
     workMemoToggleTask(check.dataset.wmPopupCheck,workGroupPopupState.date);
   });
@@ -4896,10 +4961,12 @@ function workMemoTaskMarkup(row,date){
   const label=origin?` <span class="wmOrigin">(${esc(workMemoShortDate(row.originDate))})</span>`:'';
   const kind=['daily','weekly','monthly','payment','extra'].includes(row.kind)?row.kind:'extra';
   const type=row.e?row.e.kind==='payment'?'납부':row.e._prepDay?'준비':row.e._purchaseDue?'구매':row.e.kind==='appointment'?'약속':'일정':'';
+  const twoStage=!!row.e && isTwoStagePayment(row.e);
+  const delivered=twoStage && isPaymentDelivered(row.e,row.e._occurrenceStart||row.e.date);
   const noCheck=(!!row.e?.kind && row.e.kind==='anniversary')||skipped;
   const subtasks=workMemoSubtasksMarkup(row);
   const moveable=!done&&!skipped&&!!(row.e||row.custom);
-  return `<div class="wmTask ${done?'done':''} ${skipped?'skipped':''} ${subtasks?'wmTaskWithSubtasks':''}" data-wm-task="${esc(row.key)}" data-wm-kind="${kind}" draggable="false" title="같은 업무 박스 안에서 위아래 드래그로 우선순위 변경${moveable?' · 다른 날짜로도 이동 가능':''}"><label><input type="checkbox" data-wm-check="${esc(row.key)}" ${done?'checked':''} ${noCheck?'disabled':''}>${workMemoStarMarkup(row)}<span class="wmTaskLabel">${esc(row.title)}${label}</span>${skipped?'<span class="wmSkippedMark">안 함</span>':''}</label>${type&&row.kind!=='daily'&&row.kind!=='payment'?`<small>${esc(type)}</small>`:''}${row.e&&canSkipEvent(row.e)?`<button type="button" class="wmSkipAction ${skipped?'active':''}" data-wm-skip="${esc(row.key)}" aria-label="${skipped?'미완료로 되돌리기':'안 함으로 기록'}" title="${skipped?'미완료로 되돌리기':'안 함으로 기록 · 삭제되지 않음'}">${skipped?'↶':'×'}</button>`:''}<button type="button" class="wmTaskEditBtn" data-wm-edit="${esc(row.key)}" title="수정 · 삭제" aria-label="${esc(row.title)} 수정 또는 삭제">✎</button>${moveable?`<button type="button" class="wmTaskMobileMove" data-wm-direct-date-toggle="${esc(row.key)}" aria-label="다른 날짜로 이동" title="날짜 이동">↗</button><span class="wmTaskDirectDateTools" hidden><input type="date" value="${date}" aria-label="이동할 날짜"><button type="button" data-wm-direct-date-move="${esc(row.key)}">이동</button></span>`:''}${subtasks}</div>`;
+  return `<div class="wmTask ${done?'done':''} ${twoStage?'paymentTwoStage':''} ${delivered?'paymentDelivered':''} ${skipped?'skipped':''} ${subtasks?'wmTaskWithSubtasks':''}" data-wm-task="${esc(row.key)}" data-wm-kind="${kind}" draggable="false" title="같은 업무 박스 안에서 위아래 드래그로 우선순위 변경${moveable?' · 다른 날짜로도 이동 가능':''}">${twoStage?`<span class="wmPaymentTitle">${workMemoStarMarkup(row)}<span class="wmTaskLabel">${esc(row.title)}${label}</span></span>${paymentStageHtml(row.e,row.e._occurrenceStart||row.e.date)}`:`<label><input type="checkbox" data-wm-check="${esc(row.key)}" ${done?'checked':''} ${noCheck?'disabled':''}>${workMemoStarMarkup(row)}<span class="wmTaskLabel">${esc(row.title)}${label}</span>${skipped?'<span class="wmSkippedMark">안 함</span>':''}</label>`}${type&&row.kind!=='daily'&&row.kind!=='payment'?`<small>${esc(type)}</small>`:''}${row.e&&canSkipEvent(row.e)?`<button type="button" class="wmSkipAction ${skipped?'active':''}" data-wm-skip="${esc(row.key)}" aria-label="${skipped?'미완료로 되돌리기':'안 함으로 기록'}" title="${skipped?'미완료로 되돌리기':'안 함으로 기록 · 삭제되지 않음'}">${skipped?'↶':'×'}</button>`:''}<button type="button" class="wmTaskEditBtn" data-wm-edit="${esc(row.key)}" title="수정 · 삭제" aria-label="${esc(row.title)} 수정 또는 삭제">✎</button>${moveable?`<button type="button" class="wmTaskMobileMove" data-wm-direct-date-toggle="${esc(row.key)}" aria-label="다른 날짜로 이동" title="날짜 이동">↗</button><span class="wmTaskDirectDateTools" hidden><input type="date" value="${date}" aria-label="이동할 날짜"><button type="button" data-wm-direct-date-move="${esc(row.key)}">이동</button></span>`:''}${subtasks}</div>`;
 }
 function workMemoMissedTasks(date){
   const previous=ds(add(parse(date),-1)),note=workMemoDay(previous);
@@ -5413,6 +5480,8 @@ function initWorkMemo(){
       }return;}
     const sub=e.target.closest('[data-wm-subcheck]');
     if(sub){const date=sub.closest('[data-wm-date]')?.dataset.wmDate;if(date)workMemoToggleSubtask(sub.dataset.wmSubcheck,sub.dataset.wmSubid,date);return;}
+    const stage=e.target.closest('[data-wm-delivery],[data-wm-paid]');
+    if(stage){const date=stage.closest('[data-wm-date]')?.dataset.wmDate;const key=stage.dataset.wmDelivery||stage.dataset.wmPaid;const row=date?workMemoTasks(date).find(x=>x.key===key):null;if(row?.e){if(stage.hasAttribute('data-wm-delivery'))togglePaymentDelivered(row.e.id,row.e._occurrenceStart||row.e.date);else toggleDone(row.e.id,row.e._occurrenceStart||row.e.date);}return;}
     const checkbox=e.target.closest('[data-wm-check]');if(checkbox){const date=checkbox.closest('[data-wm-date]')?.dataset.wmDate;if(date)workMemoToggleTask(checkbox.dataset.wmCheck,date);}
   });
   panel?.addEventListener('click',e=>{
@@ -6041,8 +6110,10 @@ function openEvent(date,id,options={}){
   if(doneWrap){
     const canComplete=!!e;
     doneWrap.classList.toggle('hidden',!canComplete);
-    if(canComplete){ doneInput.checked=!!isDone(occurrenceView); doneText.textContent=e.kind==='payment'?'납부완료':'완료'; }
+    if(canComplete){ doneInput.checked=!!isDone(occurrenceView); doneText.textContent=e.kind==='payment'?'납부완료':'완료'; doneInput.disabled=isTwoStagePayment(e)&&!isPaymentDelivered(occurrenceView,activeEventOccurrence||e.date); }
   }
+  const delivery=$('#eventDeliveryWrap');
+  if(delivery){delivery.classList.toggle('hidden',!isTwoStagePayment(e));$('#eventDelivery').checked=!!e&&isPaymentDelivered(occurrenceView,activeEventOccurrence||e.date);}
   const skipBtn=$('#eventSkipBtn');
   skipBtn?.classList.toggle('hidden',!canSkipEvent(e));
   refreshSkipButton(skipBtn,!!e&&isSkipped(occurrenceView));
@@ -6130,7 +6201,7 @@ function applyWholeRecurringFormEdit(old,obj,occ,target,ruleEdited){
   if(delta) moveRecurringWholeSeries(old,target,occ);
   const movedDate=old.date,movedEndDate=old.endDate,movedRule=old.repeatRule;
   const records={
-    excludedDates:old.excludedDates,doneDates:old.doneDates,skipDates:old.skipDates,
+    excludedDates:old.excludedDates,doneDates:old.doneDates,paymentDeliveredDates:old.paymentDeliveredDates,skipDates:old.skipDates,
     checklistDoneByDate:cleanedChecklistDoneMap(old.checklistDoneByDate,obj.checklist),
     orderByDate:old.orderByDate,done:old.done,
     carryoverHistory:old.carryoverHistory
@@ -6148,10 +6219,12 @@ function repeatEditOccurrenceOnly(old,obj,occ){
   old.excludedDates=Array.isArray(old.excludedDates)?old.excludedDates:[];
   if(!old.excludedDates.includes(occ)) old.excludedDates.push(occ);
   const done=(old.doneDates||[]).includes(occ), skipped=(old.skipDates||[]).includes(occ);
+  const delivered=isPaymentDelivered(old,occ);
   old.doneDates=(old.doneDates||[]).filter(d=>d!==occ);
+  old.paymentDeliveredDates=(old.paymentDeliveredDates||[]).filter(d=>d!==occ);
   clearSkipped(old,occ);
   const doneIds=Array.isArray(obj.checklistDoneByDate?.[occ])?[...obj.checklistDoneByDate[occ]]:[];
-  const detached={...structuredClone(old),...structuredClone(obj),id:uid(),date:targetDate,endDate:targetEnd,repeat:'none',repeatRule:null,excludedDates:[],done,doneDates:[],skipDates:skipped?[targetDate]:[],checklistDoneByDate:doneIds.length?{[targetDate]:doneIds}:{},orderByDate:{},repeatOrder:0,fixedId:null,detachedFromRepeatId:old.id,detachedOccurrence:occ};
+  const detached={...structuredClone(old),...structuredClone(obj),id:uid(),date:targetDate,endDate:targetEnd,repeat:'none',repeatRule:null,excludedDates:[],done,doneDates:[],paymentDelivered:delivered,paymentDeliveredDates:[],skipDates:skipped?[targetDate]:[],checklistDoneByDate:doneIds.length?{[targetDate]:doneIds}:{},orderByDate:{},repeatOrder:0,fixedId:null,detachedFromRepeatId:old.id,detachedOccurrence:occ};
   detached.carryoverHistory=[];
   state.events.push(detached);
 }
@@ -6175,6 +6248,7 @@ function repeatEditFuture(old,obj,occ){
   const moveDelta=diffDays(occ,targetDate);
   future.excludedDates=shiftedDateArray(old.excludedDates,moveDelta,d=>String(d)>=occ);
   future.doneDates=shiftedDateArray(old.doneDates,moveDelta,d=>String(d)>=occ);
+  future.paymentDeliveredDates=shiftedDateArray(old.paymentDeliveredDates,moveDelta,d=>String(d)>=occ);
   future.skipDates=shiftedDateArray(old.skipDates,moveDelta,d=>String(d)>=occ);
   future.checklistDoneByDate=shiftedDateMap(obj.checklistDoneByDate,moveDelta,d=>String(d)>=occ);
   future.orderByDate=shiftedDateMap(old.orderByDate,moveDelta,d=>String(d)>=occ);
@@ -6184,6 +6258,7 @@ function repeatEditFuture(old,obj,occ){
   old.repeatRule=pastRule;
   old.excludedDates=(old.excludedDates||[]).filter(d=>String(d)<occ);
   old.doneDates=(old.doneDates||[]).filter(d=>String(d)<occ);
+  old.paymentDeliveredDates=(old.paymentDeliveredDates||[]).filter(d=>String(d)<occ);
   old.skipDates=(old.skipDates||[]).filter(d=>String(d)<occ);
   old.checklistDoneByDate=Object.fromEntries(Object.entries(old.checklistDoneByDate||{}).filter(([k])=>k<occ));
   old.orderByDate=Object.fromEntries(Object.entries(old.orderByDate||{}).filter(([k])=>k<occ));
@@ -6351,6 +6426,7 @@ $('#eventForm').onsubmit=e=>{
     anniversaryCountEnabled:$('#kind').value==='anniversary' && $('#anniversaryCountEnabled').checked,
     anniversaryOriginDate:$('#kind').value==='anniversary' ? (old?.anniversaryOriginDate || old?.date || $('#date').value) : '',
     paymentAmount:$('#kind').value==='payment'?Math.max(0,Number($('#paymentAmount').value)||0):0, paymentMethod:$('#kind').value==='payment'?$('#paymentMethod').value.trim():'',
+    paymentDelivered:$('#kind').value==='payment'&&!!old?.paymentDelivered, paymentDeliveredDates:$('#kind').value==='payment'?[...(old?.paymentDeliveredDates||[])]:[],
     prepEnabled, prepDeadline:prepEnabled?$('#prepDeadline').value:'', prepMode:prepEnabled&&$('#prepMode').value==='custom'?'custom':'auto', prepAutoEnabled:prepEnabled&&!!prepDraftAutoEnabled, prepDays:prepEnabled?Math.max(1,Number($('#prepDays').value)||1):5, prepWeekdaysOnly:prepEnabled&&!!$('#prepWeekdaysOnly').checked, prepIncludeDeadline:prepEnabled&&!!$('#prepIncludeDeadline').checked, prepDailyNotes:prepEnabled&&prepDraftAutoEnabled?Object.fromEntries(prepFormDates().map(d=>[d,String(prepDraftNotes[d]||'').trim()]).filter(([,v])=>v)):{}, prepTasks:prepEnabled?prepDraftTasks.map(x=>({...x})):[], prepDone:prepEnabled?{...(old?.prepDone||{})}:{}, prepMissed:prepEnabled?{...(old?.prepMissed||{})}:{}, prepMoves:prepEnabled?{...prepDraftMoves}:{},
     availabilityBlock:!['payment','anniversary'].includes($('#kind').value) && !!$('#availabilityBlock').checked,
     availabilityTargetCalId:(!['payment','anniversary'].includes($('#kind').value) && $('#availabilityBlock').checked)?($('#availabilityTarget').value||defaultAvailabilityTargetForSelectedCalendar()):'',
@@ -6420,12 +6496,20 @@ $('#eventSkipBtn').onclick=()=>{
   refreshSkipButton($('#eventSkipBtn'),isSkipped(updated));
   $('#eventDone').checked=isDone(updated);
 };
+$('#eventDelivery').onchange=()=>{
+  const id=$('#eid').value, ev=state.events.find(x=>x.id===id);if(!isTwoStagePayment(ev))return;
+  const occ=activeEventOccurrence||ev.date;togglePaymentDelivered(id,occ);
+  $('#eventDelivery').checked=isPaymentDelivered({...ev,_occurrenceStart:occ},occ);
+  $('#eventDone').checked=isDone({...ev,_occurrenceStart:occ});
+  $('#eventDone').disabled=!isPaymentDelivered({...ev,_occurrenceStart:occ},occ);
+};
 $('#eventDone').onchange=()=>{
   const id=$('#eid').value, ev=state.events.find(x=>x.id===id); if(!ev) return;
   const occ=activeEventOccurrence||ev.date;
   const want=!!$('#eventDone').checked;
   const now=isDone({...ev,_occurrenceStart:occ});
   if(now!==want) toggleDone(id,occ);
+  if($('#eventDeliveryWrap')&&!$('#eventDeliveryWrap').classList.contains('hidden')){$('#eventDelivery').checked=isPaymentDelivered({...ev,_occurrenceStart:occ},occ);$('#eventDone').disabled=!$('#eventDelivery').checked;}
   refreshSkipButton($('#eventSkipBtn'),isSkipped({...ev,_occurrenceStart:occ}));
 };
 $('#importMemoChecklist').onclick=()=>{
@@ -6634,6 +6718,7 @@ function openCal(id){
   $('#cparent').innerHTML=`<option value="">없음 (기본 캘린더)</option>${parentOptionsFor(c?.id||'')}`;
   $('#cparent').value=c?.parentId||'';
   $('#cperiod').value=c?.period||'오전';
+  $('#cpaymentTwoStage').checked=!!c?.paymentTwoStage;
   for(const dow of [1,2,3,4,5,6,0]){
     const src=c?.capacityByDay?.[dow]??c?.capacityByDay?.[String(dow)]??{hours:c?.capacity??8,unknown:!!c?.capacityUnknown};
     const inp=document.querySelector(`[data-cap-dow="${dow}"]`), chk=document.querySelector(`[data-cap-unknown="${dow}"]`);
@@ -6661,7 +6746,7 @@ $('#calForm').onsubmit=e=>{
   const previous=state.calendars.find(c=>c.id===id);
   const sameParent=previous && (previous.parentId||'')===parentId;
   const nextOrder=sameParent ? previous.order : (Math.max(0,...state.calendars.filter(c=>c.id!==id&&(c.parentId||'')===parentId).map(c=>Number(c.order)||0))+1);
-  const obj={id:id||uid(),name:$('#cname').value.trim(),color:$('#ccolor').value,order:nextOrder,period:$('#cperiod').value,capacity:avg,capacityUnknown:known.length===0,capacityByDay,parentId};
+  const obj={id:id||uid(),name:$('#cname').value.trim(),color:$('#ccolor').value,order:nextOrder,period:$('#cperiod').value,capacity:avg,capacityUnknown:known.length===0,capacityByDay,parentId,paymentTwoStage:!!$('#cpaymentTwoStage').checked};
   if(id) state.calendars[state.calendars.findIndex(x=>x.id===id)]=obj; else state.calendars.push(obj);
   closeDialog($('#calDlg')); save();
 };
@@ -7300,7 +7385,7 @@ $('#resetPasswordBtn').onclick=async()=>{
 };
 $('#authDlg').addEventListener('cancel',e=>e.preventDefault());
 
-// v2.137 · 서버 우선: 서버에서 마지막으로 확정된 revision만 원본으로 사용.
+// v2.138 · 서버 우선: 서버에서 마지막으로 확정된 revision만 원본으로 사용.
 // 기기 캐시는 임시 표시용이며 이전 버전의 '동기화 확인 필요' 병합창을 표시하지 않음.
 function scheduleSyncRetry(){
   clearTimeout(serverRetryTimer);
@@ -7440,7 +7525,7 @@ function downloadBackup(){
   const now=new Date();
   const payload={
     type:'my-calendar-backup',
-    appVersion:'2.137',
+    appVersion:'2.138',
     exportedAt:now.toISOString(),
     accountEmail:currentUser.email||'',
     state

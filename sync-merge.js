@@ -5,7 +5,7 @@ const absent=Symbol('not-present');
 const isObj=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
 const same=(a,b)=>a===absent||b===absent?a===b:JSON.stringify(a)===JSON.stringify(b);
 const duplicate=v=>v===absent?absent:JSON.parse(JSON.stringify(v));
-const setFields=new Set(['doneDates','excludedDates','skipDates']);
+const setFields=new Set(['doneDates','excludedDates','skipDates','paymentDeliveredDates']);
 function identityKey(arrays){
   const objects=arrays.flat().filter(x=>x!==absent);
   if(!objects.length)return '';
