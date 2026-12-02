@@ -4636,3 +4636,38 @@ body.wmBoardPointerSorting,body.wmBoardPointerSorting *{user-select:none!importa
 .wmPopupTask.paymentTwoStage.paymentDelivered:not(.completed) .wmPopupTaskMain{color:inherit!important}
 .wmPopupTask.paymentTwoStage.completed .wmPopupTaskMain{color:#9ba4ad!important}
 @media(max-width:800px){.paymentStageControls{gap:4px;font-size:10px}}
+
+
+/* v2.139 — 2단계 납부일정: 전달 후 테두리는 흐리게, 글씨만 선명하게.
+   납부완료 상태의 글씨는 기존처럼 흐리게 유지한다. */
+.wmPanel .wmTask.paymentTwoStage.paymentDelivered:not(.done),
+.wmPanel .wmTask.paymentTwoStage.done {
+  border-bottom-color:#e5e9ee!important;
+}
+.wmPanel .wmTask.paymentTwoStage.paymentDelivered:not(.done) .wmTaskLabel {
+  color:#303741!important;
+}
+.paymentRow.paymentTwoStage.paymentDelivered:not(.paid),
+.paymentRow.paymentTwoStage.paid {
+  border-color:#e1e5ea!important;
+  border-left-color:#d5dbe2!important;
+}
+.paymentRow.paymentTwoStage.paymentDelivered:not(.paid) .paymentOpen b {
+  color:#303741!important;
+}
+.item.paymentTwoStage.paymentDelivered:not(.done),
+.item.paymentTwoStage.done {
+  border-color:#e1e5ea!important;
+  border-left-color:#d5dbe2!important;
+  box-shadow:none!important;
+}
+.item.paymentTwoStage.paymentDelivered:not(.done) .itemTitle {
+  color:#303741!important;
+}
+.wmPopupTask.paymentTwoStage.paymentDelivered:not(.completed),
+.wmPopupTask.paymentTwoStage.completed {
+  border-color:#e1e5ea!important;
+}
+.wmPopupTask.paymentTwoStage.paymentDelivered:not(.completed) .wmPopupTaskMain {
+  color:#303741!important;
+}

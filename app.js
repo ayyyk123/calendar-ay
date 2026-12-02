@@ -1,4 +1,4 @@
-import { createTimetableFeature, defaultTimetable, normalizeTimetable } from './timetable.js?v=2.138';
+import { createTimetableFeature, defaultTimetable, normalizeTimetable } from './timetable.js?v=2.139';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
 import {
   getAuth, setPersistence, browserLocalPersistence, onAuthStateChanged,
@@ -91,7 +91,7 @@ function normalizeHeaderGoalColors(raw,goalCount){
 }
 
 const defaultState = () => ({
-  version: '2.138',
+  version: '2.139',
   calendars: [
     {id:'work',name:'아도라블',color:'#bfe8c9',order:1,period:'오전',capacity:5,capacityUnknown:false,capacityByDay:Object.fromEntries([0,1,2,3,4,5,6].map(d=>[d,{hours:d===0||d===6?0:5,unknown:false}])),parentId:''},
     {id:'personal',name:'개인업무',color:'#d9d9d9',order:2,period:'오후',capacity:3,capacityUnknown:false,capacityByDay:Object.fromEntries([0,1,2,3,4,5,6].map(d=>[d,{hours:d===0||d===6?0:3,unknown:false}])),parentId:''},
@@ -398,7 +398,7 @@ function normalizeState(raw){
     }
   });
   return {
-    version: '2.138',
+    version: '2.139',
     calendars,
     timetable: normalizeTimetable(s.timetable),
     trash: Array.isArray(s.trash) ? s.trash.filter(x=>x && x.id && x.type && x.title && x.deletedAt).slice(0,50).map(x=>({...x})) : [],
@@ -1529,7 +1529,7 @@ function isDone(e){
   if((e.repeat||'none')==='none') return !!e.done;
   return (e.doneDates||[]).includes(e._occurrenceStart||e.date);
 }
-// v2.138 · 선택한 캘린더의 납부일정에만 2단계 상태를 적용합니다.
+// v2.139 · 선택한 캘린더의 납부일정에만 2단계 상태를 적용합니다.
 // 기존 납부완료(done/doneDates)는 변경하지 않고 전달완료만 추가 저장합니다.
 function isTwoStagePayment(e){
   return !!e && e.kind==='payment' && !!state.calendars.find(c=>c.id===e.calId)?.paymentTwoStage;
@@ -7385,7 +7385,7 @@ $('#resetPasswordBtn').onclick=async()=>{
 };
 $('#authDlg').addEventListener('cancel',e=>e.preventDefault());
 
-// v2.138 · 서버 우선: 서버에서 마지막으로 확정된 revision만 원본으로 사용.
+// v2.139 · 서버 우선: 서버에서 마지막으로 확정된 revision만 원본으로 사용.
 // 기기 캐시는 임시 표시용이며 이전 버전의 '동기화 확인 필요' 병합창을 표시하지 않음.
 function scheduleSyncRetry(){
   clearTimeout(serverRetryTimer);
@@ -7525,7 +7525,7 @@ function downloadBackup(){
   const now=new Date();
   const payload={
     type:'my-calendar-backup',
-    appVersion:'2.138',
+    appVersion:'2.139',
     exportedAt:now.toISOString(),
     accountEmail:currentUser.email||'',
     state
