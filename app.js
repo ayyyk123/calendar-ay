@@ -1,4 +1,5 @@
-import { createTimetableFeature, defaultTimetable, normalizeTimetable } from './timetable.js?v=2.143';
+import { createTimetableFeature, defaultTimetable, normalizeTimetable } from './timetable.js?v=2.144';
+import { createEventPhotoManager, normalizeEventPhotos } from './event-photos.js?v=2.144';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
 import {
   getAuth, setPersistence, browserLocalPersistence, onAuthStateChanged,
@@ -8,6 +9,7 @@ import {
 import {
   getFirestore, doc, getDoc, getDocFromServer, runTransaction, onSnapshot, serverTimestamp
 } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
+import { getStorage, ref as photoStorageRef, uploadBytes, getDownloadURL } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-storage.js';
 
 const FIREBASE_CONFIG = {
   apiKey: 'AIzaSyAG1fSeZNxx5I1--zM_bW0iVQu53ggRjDc',
@@ -67,6 +69,7 @@ function suggestSubCalendarColor(parentId, editId=''){
 const app = initializeApp(FIREBASE_CONFIG);
 const auth = getAuth(app);
 const db = getFirestore(app);
+const imageStorage = getStorage(app);
 await setPersistence(auth, browserLocalPersistence);
 
 // Each line is a separate goal; keep the shared Firebase field bounded and safe.
@@ -91,7 +94,7 @@ function normalizeHeaderGoalColors(raw,goalCount){
 }
 
 const defaultState = () => ({
-  version: '2.143',
+  version: '2.144',
   calendars: [
     {id:'work',name:'아도라블',color:'#bfe8c9',order:1,period:'오전',capacity:5,capacityUnknown:false,capacityByDay:Object.fromEntries([0,1,2,3,4,5,6].map(d=>[d,{hours:d===0||d===6?0:5,unknown:false}])),parentId:''},
     {id:'personal',name:'개인업무',color:'#d9d9d9',order:2,period:'오후',capacity:3,capacityUnknown:false,capacityByDay:Object.fromEntries([0,1,2,3,4,5,6].map(d=>[d,{hours:d===0||d===6?0:3,unknown:false}])),parentId:''},
@@ -116,6 +119,12 @@ let cursor = new Date();
 let view = 'week';
 let mobileSelectedDate = '';
 let currentUser = null;
+const eventPhotos = createEventPhotoManager({
+  currentUser: () => currentUser,
+  upload: (path, blob, type) => uploadBytes(photoStorageRef(imageStorage, path), blob, {contentType: type}),
+  resolveUrl: path => getDownloadURL(photoStorageRef(imageStorage, path))
+});
+
 let unsubscribeDoc = null;
 let remoteRef = null;
 let syncReady = false;
@@ -400,12 +409,13 @@ function normalizeState(raw){
     }
   });
   return {
-    version: '2.143',
+    version: '2.144',
     calendars,
     timetable: normalizeTimetable(s.timetable),
     trash: Array.isArray(s.trash) ? s.trash.filter(x=>x && x.id && x.type && x.title && x.deletedAt).slice(0,50).map(x=>({...x})) : [],
     events: Array.isArray(s.events) ? s.events.filter(e=>e && e.id && e.title && e.date).map(e=>({
       ...e,
+      ...(Array.isArray(e.photoAttachments) && e.photoAttachments.length ? {photoAttachments: normalizeEventPhotos(e.photoAttachments)} : {}),
       endDate:e.endDate||e.date,
       allDay:e.allDay !== false,
       hours:Number(e.hours)||0,
@@ -3053,7 +3063,14 @@ function openEventPopover(anchor,id,occ){
   const placeText=String(base.place||'').trim(), memoText=String(base.memo||'').trim();
   if(placeRow){ placeRow.classList.toggle('hidden',!placeText); const span=placeRow.querySelector('span'); if(span) span.textContent=placeText; }
   if(memoRow){ memoRow.classList.toggle('hidden',!memoText); const span=memoRow.querySelector('span'); if(span) span.textContent=memoText; }
-  if(details) details.classList.toggle('hidden',!(placeText||memoText));
+  const photosRow=$('#eventPopoverPhotos');
+  const photoCount=normalizeEventPhotos(base.photoAttachments).length;
+  if(photosRow){
+    photosRow.classList.toggle('hidden',!photoCount);
+    const button=$('#eventPopoverPhotosOpen');
+    if(button) button.textContent=`사진 ${photoCount}장 보기`;
+  }
+  if(details) details.classList.toggle('hidden',!(placeText||memoText||photoCount));
   const planBtn=$('#eventPopoverPlan'); if(planBtn) planBtn.classList.toggle('hidden',!base.prepEnabled);
   const doneWrap=$('#eventPopoverDoneWrap'), done=$('#eventPopoverDone'), doneText=$('#eventPopoverDoneText');
   const canComplete=true;
@@ -3072,6 +3089,11 @@ $('#eventPopoverSkip').onclick=()=>{
   const {id,occ}=eventPopoverState;
   if(!id)return;
   closeEventPopover();toggleSkip(id,occ);
+};
+$('#eventPopoverPhotosOpen').onclick=()=>{
+  const {id,occ}=eventPopoverState;if(!id)return;
+  closeEventPopover();openEvent(occ,id);
+  requestAnimationFrame(()=>$('#eventPhotoSection')?.scrollIntoView({block:'nearest',behavior:'smooth'}));
 };
 $('#eventPopoverEdit').onclick=()=>{
   const {id,occ}=eventPopoverState; if(!id) return;
@@ -6130,6 +6152,7 @@ function openEvent(date,id,options={}){
   if($('#prepRepeatText')) $('#prepRepeatText').value='';
   updatePrepRepeatRuleUI();
   $('#checklistText').value=checklistItems(e||{}).map(x=>x.text).join('\n');
+  eventPhotos.reset(e?.photoAttachments||[]);
   $('#paymentAmount').value=e?.paymentAmount||''; $('#paymentMethod').value=e?.paymentMethod||'';
   $('#availabilityBlock').checked=!!e?.availabilityBlock;
   const preferredAvailabilityTarget=e?.availabilityTargetCalId||defaultAvailabilityTargetForSelectedCalendar();
@@ -6171,6 +6194,8 @@ function openEvent(date,id,options={}){
 window.__newEvent=openEvent;
 function openDialog(d){ if(!d.open) d.showModal(); }
 function closeDialog(d){ if(d.open) d.close(); }
+$('#eventDlg').addEventListener('close',()=>eventPhotos.close());
+$('#eventDlg').addEventListener('cancel',e=>{if($('#saveEvent')?.disabled)e.preventDefault();});
 
 
 let sidebarSeriesEditActive = false;
@@ -6408,8 +6433,9 @@ function requestRepeatEditScope(old,obj,chosenDate,ruleEdited=false){
   }
   openDialog($('#repeatEditDlg'));
 }
-$('#eventForm').onsubmit=e=>{
+$('#eventForm').onsubmit=async e=>{
   e.preventDefault();
+  if($('#saveEvent').disabled) return;
   const id=$('#eid').value, old=state.events.find(x=>x.id===id);
   const repeat=$('#repeat').value;
   const isRecurringEdit=!!old && (old.repeat||'none')!=='none';
@@ -6433,12 +6459,12 @@ $('#eventForm').onsubmit=e=>{
   if(isRecurringEdit && sidebarSeriesEditActive && chosenDate===old.date
      && openedSidebarNonEndFingerprint===sidebarNonEndFormFingerprint()){
     const proposedRule=getRepeatRule();
-    if(onlyRecurrenceCutoffChanged(old,proposedRule)){
+    if(!eventPhotos.isDirty() && onlyRecurrenceCutoffChanged(old,proposedRule)){
       saveRecurrenceCutoffOnly(old,proposedRule);
       return;
     }
     // No actual edit: do not create a new series or show a scope dialog.
-    if(!changedRepeatRule){
+    if(!changedRepeatRule && !eventPhotos.isDirty()){
       activeEventOccurrence=null;
       sidebarSeriesEditActive=false;
       openedSidebarNonEndFingerprint='';
@@ -6446,11 +6472,31 @@ $('#eventForm').onsubmit=e=>{
       return;
     }
   }
+  const eventId = id || uid();
+  const submitBtn=$('#saveEvent');
+  submitBtn.disabled=true;
+  const originalLabel=submitBtn.textContent;
+  let photoAttachments;
+  try {
+    submitBtn.textContent='사진 저장 중…';
+    photoAttachments=await eventPhotos.uploadPending(eventId);
+  } catch (err) {
+    const reason = String(err?.code||'').includes('storage/unauthorized')
+      ? 'Firebase Storage 접근 권한이 없어. Firebase 콘솔에서 사진 저장 규칙을 확인해 줘.'
+      : String(err?.code||'').includes('storage/quota')
+      ? 'Firebase Storage 용량 제한이 걸렸어.'
+      : (err?.message||'인터넷 연결이나 Firebase Storage 설정을 확인해 줘.');
+    alert(`사진을 서버에 저장하지 못했어. 일정은 아직 저장하지 않았어.\n${reason}`);
+    return;
+  } finally {
+    submitBtn.disabled=false;
+    submitBtn.textContent=originalLabel;
+  }
   collectPrepDailyNotes();
   const checklist=checklistFromText($('#checklistText').value,checklistItems(old||{}));
   const checklistDoneByDate=cleanedChecklistDoneMap(old?.checklistDoneByDate||{},checklist);
   const obj={
-    id:id||uid(), title:$('#title').value.trim(), important:$('#important').checked, calId:$('#cal').value, date:$('#date').value,
+    id:eventId, ...(photoAttachments.length || Array.isArray(old?.photoAttachments) ? {photoAttachments} : {}), title:$('#title').value.trim(), important:$('#important').checked, calId:$('#cal').value, date:$('#date').value,
     endDate:internalEndDate, allDay:$('#allDay').checked,
     start:$('#allDay').checked?'':$('#start').value, end:$('#allDay').checked?'':$('#end').value,
     hours:$('#kind').value==='payment'?0:(timedHoursFromForm()??getDurationInputs()), noDuration:$('#kind').value==='payment'?true:($('#noDuration').checked && timedHoursFromForm()===null), kind:$('#kind').value, place:$('#place').value.trim(),
@@ -6517,7 +6563,7 @@ $('#editWholeSeries').onclick=()=>{
   finishRepeatEdit();
 };
 $('#cancelRepeatEdit').onclick=()=>{ pendingRepeatEdit=null; sidebarSeriesEditActive=false; closeDialog($('#repeatEditDlg')); };
-$('#cancelEvent').onclick=()=>{ activeEventOccurrence=null; sidebarSeriesEditActive=false; openedSidebarNonEndFingerprint=''; closeDialog($('#eventDlg')); };
+$('#cancelEvent').onclick=()=>{ if($('#saveEvent').disabled) return; activeEventOccurrence=null; sidebarSeriesEditActive=false; openedSidebarNonEndFingerprint=''; closeDialog($('#eventDlg')); };
 $('#eventSkipBtn').onclick=()=>{
   const id=$('#eid').value,ev=state.events.find(x=>x.id===id);
   if(!canSkipEvent(ev))return;
@@ -6559,6 +6605,7 @@ function deleteEventAndUnlink(id,{record=true}={}){
 }
 let pendingRepeatDeleteId='';
 $('#deleteEvent').onclick=()=>{
+  if($('#saveEvent').disabled) return;
   const id=$('#eid').value, ev=state.events.find(x=>x.id===id); if(!id||!ev) return;
   if((ev.repeat||'none')==='none'){
     if(confirm('이 일정을 삭제할까요?')){ deleteEventAndUnlink(id); activeEventOccurrence=null; closeDialog($('#eventDlg')); save(); }
@@ -6594,6 +6641,7 @@ $('#deleteSeries').onclick=()=>{ if(pendingRepeatDeleteId){ deleteEventAndUnlink
 $('#cancelRepeatDelete').onclick=()=>{ pendingRepeatDeleteId=''; closeDialog($('#repeatDeleteDlg')); };
 
 $('#copyEvent').onclick=()=>{
+  if($('#saveEvent').disabled) return;
   const id=$('#eid').value, src=state.events.find(x=>x.id===id); if(!src) return;
   const copy={...structuredClone(src),id:uid(),title:`${src.title} 복사`,done:false,doneDates:[],skipDates:[],checklistDoneByDate:{},orderByDate:{},repeatOrder:0,fixedId:null,flexibleId:null,carryoverCount:0,carryoverFromDate:'',carryoverRootId:'',carryoverParentId:'',carryoverHistory:[]};
   state.events.push(copy); activeEventOccurrence=null; closeDialog($('#eventDlg')); save();
@@ -7557,7 +7605,7 @@ function downloadBackup(){
   const now=new Date();
   const payload={
     type:'my-calendar-backup',
-    appVersion:'2.143',
+    appVersion:'2.144',
     exportedAt:now.toISOString(),
     accountEmail:currentUser.email||'',
     state

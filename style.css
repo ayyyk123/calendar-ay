@@ -4787,3 +4787,28 @@ body.wmBoardPointerSorting,body.wmBoardPointerSorting *{user-select:none!importa
 .purchaseHistoryLine span,.purchaseHistoryMemo>span{color:#737d8c}
 .purchaseHistoryMemo{padding:9px 0}
 .purchaseHistoryMemo p{margin:5px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;color:#3c4653}
+
+/* v2.144 · 일정 사진 첨부: 깔끔한 썸네일과 별도 전체화면 뷰어 */
+.eventPhotoSection{display:grid;gap:7px;padding:10px;border:1px solid #e4e7eb;border-radius:6px;background:#fbfcfe;min-width:0}
+.eventPhotoHead{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.eventPhotoHead b{font-size:12px;font-weight:500}
+.eventPhotoHead small{color:#8a93a0;font-size:11px;font-weight:400}
+.eventPhotoButtons{display:flex;gap:5px;flex-wrap:wrap}
+.eventPhotoButtons button{font-size:11px;padding:5px 8px;background:#fff;border:1px solid #d7dfe8;color:#40516b;border-radius:4px}
+.eventPhotoButtons button:hover{background:#f1f5fa}
+.eventPhotoList{display:flex;flex-wrap:wrap;align-items:flex-start;gap:8px;min-width:0}
+.eventPhotoList:empty{display:none}
+.eventPhotoTile{position:relative;flex:0 0 auto;width:82px;height:82px;border:1px solid #dce1e8;border-radius:6px;overflow:visible;background:#fff}
+.eventPhotoPreview{display:grid;place-items:center;width:100%;height:100%;padding:2px;overflow:hidden;background:#fff;border:0;border-radius:5px;cursor:zoom-in}
+.eventPhotoPreview img{width:100%;height:100%;object-fit:cover;border-radius:4px}
+.eventPhotoPreview.photoLoadError{font-size:10px;color:#b42318;line-height:1.35;cursor:default}
+.eventPhotoRemove{position:absolute;right:-6px;top:-6px;width:22px!important;height:22px!important;min-width:22px!important;padding:0!important;border:1px solid #cfd7e1!important;border-radius:50%!important;background:#fff!important;color:#475467!important;font-size:16px!important;line-height:18px!important;box-shadow:0 1px 5px #0002;cursor:pointer}
+.eventPhotoStatus{display:block;font-size:11px;color:#7d8797;line-height:1.5;min-height:14px}
+.eventPhotoStatus.error{color:#b42318}
+.eventPhotoViewerDlg{width:min(94vw,980px);max-height:94dvh;padding:12px;background:#fff;border:1px solid #dce1e9;border-radius:10px;box-shadow:0 16px 56px #0004}
+.eventPhotoViewerHead{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:8px;font-size:12px;color:#566477}
+.eventPhotoViewerHead span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.eventPhotoViewerHead button{font-size:22px;border:0;background:transparent;padding:2px 8px;color:#4b5563}
+#eventPhotoViewerImg{display:block;max-height:calc(94dvh - 76px);max-width:100%;width:auto;height:auto;margin:auto;object-fit:contain}
+.eventPhotoPopoverOpen{border:0;background:transparent;padding:1px 0;color:#3563a3;font-size:11px;text-decoration:underline;cursor:pointer}
+@media(max-width:760px){.eventPhotoTile{width:72px;height:72px}.eventPhotoSection{padding:8px}.eventPhotoButtons button{padding:6px 8px}.eventPhotoViewerDlg{padding:10px;width:96vw}}
