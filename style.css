@@ -4728,3 +4728,43 @@ body.wmBoardPointerSorting,body.wmBoardPointerSorting *{user-select:none!importa
 .wmPopupTask.paymentTwoStage.completed .wmPopupTaskMain {
   color:#9ba4ad!important;
 }
+
+/* v2.142 — 2단계 납부일정의 원래 주황색(#8a5b00) 글씨 보존.
+   전달완료: 원래 주황색 선명하게; 납부완료: 같은 주황색 계열을 연하게.
+   캘린더별 배경/테두리와 체크/저장 로직은 변경하지 않음. */
+.paymentTwoStage{--payment-original-title:#8a5b00;--payment-faded-title:color-mix(in srgb, #8a5b00 43%, white)}
+/* 업무 주간 보드 */
+.wmPanel .wmTask.paymentTwoStage:not(.done) .wmTaskLabel,
+.wmPanel .wmTask.paymentTwoStage.paymentDelivered:not(.done) .wmTaskLabel{
+  color:var(--payment-original-title)!important;
+}
+.wmPanel .wmTask.paymentTwoStage.done .wmTaskLabel{
+  color:var(--payment-faded-title)!important;
+}
+/* 왼쪽 납부일정 목록 */
+.paymentRow.paymentTwoStage:not(.paid) .paymentOpen b,
+.paymentRow.paymentTwoStage.paymentDelivered:not(.paid) .paymentOpen b{
+  color:var(--payment-original-title)!important;
+}
+.paymentRow.paymentTwoStage.paid .paymentOpen b{
+  color:var(--payment-faded-title)!important;
+}
+/* 캘린더 일/주/월 일정 블록 */
+.item.paymentTwoStage:not(.done) .itemTitle,
+.item.paymentTwoStage.paymentDelivered:not(.done) .itemTitle{
+  color:var(--payment-original-title)!important;
+}
+.item.paymentTwoStage.done .itemTitle{
+  color:var(--payment-faded-title)!important;
+}
+/* 업무 묶음 팝업 */
+.wmPopupTask.paymentTwoStage:not(.completed) .wmPopupTaskMain,
+.wmPopupTask.paymentTwoStage.paymentDelivered:not(.completed) .wmPopupTaskMain,
+.wmPopupTask.paymentTwoStage:not(.completed) .wmPopupTaskMain>span,
+.wmPopupTask.paymentTwoStage.paymentDelivered:not(.completed) .wmPopupTaskMain>span{
+  color:var(--payment-original-title)!important;
+}
+.wmPopupTask.paymentTwoStage.completed .wmPopupTaskMain,
+.wmPopupTask.paymentTwoStage.completed .wmPopupTaskMain>span{
+  color:var(--payment-faded-title)!important;
+}
