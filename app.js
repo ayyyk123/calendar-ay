@@ -1,4 +1,4 @@
-import { createTimetableFeature, defaultTimetable, normalizeTimetable } from './timetable.js?v=2.142';
+import { createTimetableFeature, defaultTimetable, normalizeTimetable } from './timetable.js?v=2.143';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
 import {
   getAuth, setPersistence, browserLocalPersistence, onAuthStateChanged,
@@ -91,7 +91,7 @@ function normalizeHeaderGoalColors(raw,goalCount){
 }
 
 const defaultState = () => ({
-  version: '2.142',
+  version: '2.143',
   calendars: [
     {id:'work',name:'아도라블',color:'#bfe8c9',order:1,period:'오전',capacity:5,capacityUnknown:false,capacityByDay:Object.fromEntries([0,1,2,3,4,5,6].map(d=>[d,{hours:d===0||d===6?0:5,unknown:false}])),parentId:''},
     {id:'personal',name:'개인업무',color:'#d9d9d9',order:2,period:'오후',capacity:3,capacityUnknown:false,capacityByDay:Object.fromEntries([0,1,2,3,4,5,6].map(d=>[d,{hours:d===0||d===6?0:3,unknown:false}])),parentId:''},
@@ -124,6 +124,8 @@ let saveTimer = null;
 let selectedFixedFilter = 'all';
 let selectedFlexibleFilter = 'all';
 let selectedPaymentFilter = 'all';
+// v2.143: 구매완료 내역의 펼침 상태는 화면 설정일 뿐 서버 데이터를 변경하지 않습니다.
+let purchaseCompletedExpanded = null;
 let selectedDiaryMonth = 'all';
 let diaryMainMode = 'calendar';
 let lastScheduleView = 'week';
@@ -398,7 +400,7 @@ function normalizeState(raw){
     }
   });
   return {
-    version: '2.142',
+    version: '2.143',
     calendars,
     timetable: normalizeTimetable(s.timetable),
     trash: Array.isArray(s.trash) ? s.trash.filter(x=>x && x.id && x.type && x.title && x.deletedAt).slice(0,50).map(x=>({...x})) : [],
@@ -2468,7 +2470,21 @@ function renderPurchases(){
   const toggle=$('#togglePurchase'); if(toggle){ toggle.textContent=collapsed?'▸':'▾'; toggle.title=collapsed?'구매목록 펼치기':'구매목록 접기'; }
   if(collapsed){ box.innerHTML=''; return; }
   const rows=[...(state.purchases||[])].sort((a,b)=>(Number(a.order)||0)-(Number(b.order)||0) || String(a.createdAt||'').localeCompare(String(b.createdAt||'')) || a.name.localeCompare(b.name,'ko'));
-  box.innerHTML=rows.map(p=>`<div class="purchaseRow" data-pid="${esc(p.id)}"><span class="purchaseDragHandle" draggable="true" title="드래그해서 순서 변경" aria-label="순서 변경">⋮⋮</span><button type="button" class="purchaseCheck" title="구매완료 처리">☐</button><button type="button" class="purchaseOpen" title="구매항목 수정"><span>${esc(p.name)}</span><small>${p.qty>1?`${p.qty}개 · `:''}${p.dueDate?`~ ${esc(p.dueDate.slice(5).replace('-','/'))}`:'기한 없음'}</small></button></div>`).join('') || '<div class="empty">등록된 구매항목이 없습니다.</div>';
+  // 구매완료 이력은 기존 구매완료 시 생성한 캘린더 기록을 조회합니다.
+  // 구매목록이나 Firebase 데이터에 별도의 복사본을 추가하지 않습니다.
+  const completed=[...(state.events||[])]
+    .filter(e=>e && e.sourceType==='purchase' && e.id && e.date)
+    .sort((a,b)=>String(b.date).localeCompare(String(a.date)) || String(b.id).localeCompare(String(a.id)));
+  const completedOpen=purchaseCompletedExpanded===null ? rows.length===0 : purchaseCompletedExpanded;
+  const plannedHtml=rows.map(p=>`<div class="purchaseRow" data-pid="${esc(p.id)}"><span class="purchaseDragHandle" draggable="true" title="드래그해서 순서 변경" aria-label="순서 변경">⋮⋮</span><button type="button" class="purchaseCheck" title="구매완료 처리">☐</button><button type="button" class="purchaseOpen" title="구매항목 수정"><span>${esc(p.name)}</span><small>${p.qty>1?`${p.qty}개 · `:''}${p.dueDate?`~ ${esc(p.dueDate.slice(5).replace('-','/'))}`:'기한 없음'}</small></button></div>`).join('') || '<div class="empty purchasePendingEmpty">구매 예정 항목이 없습니다.</div>';
+  const completedHtml=completed.map(e=>{
+    const name=String(e.title||'').replace(/\s+구입완료\s*$/,'').trim();
+    const date=String(e.date||'').replace(/^(\d{4})-(\d{2})-(\d{2})$/,'$1.$2.$3');
+    return `<button type="button" class="purchaseCompletedRow" data-purchase-event="${esc(e.id)}" title="구매완료 기록 보기"><span class="purchaseCompletedMark" aria-hidden="true">✓</span><span class="purchaseCompletedName">${esc(name||'구매항목')}</span><small>${esc(date)}</small></button>`;
+  }).join('') || '<div class="empty purchaseCompletedEmpty">구매완료 내역이 없습니다.</div>';
+  box.innerHTML=`${plannedHtml}<div class="purchaseCompletedSection"><button id="purchaseCompletedToggle" class="purchaseCompletedToggle" type="button" aria-expanded="${completedOpen}" aria-controls="purchaseCompletedList"><span>✓ 구매완료 <small>${completed.length}건</small></span><span aria-hidden="true">${completedOpen?'▾':'▸'}</span></button><div id="purchaseCompletedList" class="purchaseCompletedList" ${completedOpen?'':'hidden'}>${completedHtml}</div></div>`;
+  $('#purchaseCompletedToggle')?.addEventListener('click',()=>{purchaseCompletedExpanded=!completedOpen;renderPurchases();});
+  box.querySelectorAll('.purchaseCompletedRow').forEach(row=>row.addEventListener('click',()=>openPurchaseCompletedRecord(row.dataset.purchaseEvent)));
   let dragId='';
   const applyOrder=(sourceId,targetId,after=false)=>{
     if(!sourceId || !targetId || sourceId===targetId) return;
@@ -2517,6 +2533,16 @@ function openPurchase(id=''){
   $('#purchaseTitle').textContent=p?'구매항목 수정':'구매항목 추가';
   $('#purchaseId').value=p?.id||''; $('#purchaseName').value=p?.name||''; $('#purchaseQty').value=p?.qty||1; $('#purchaseDueDate').value=p?.dueDate||''; $('#purchaseMemo').value=p?.memo||'';
   $('#deletePurchase').style.visibility=p?'visible':'hidden'; openDialog($('#purchaseDlg'));
+}
+// 과거 구매완료 기록도 기존 events에서 조회하므로 이미 구매한 항목이 다시 나타납니다.
+function openPurchaseCompletedRecord(eventId){
+  const record=(state.events||[]).find(e=>e.id===eventId && e.sourceType==='purchase');
+  if(!record)return;
+  const title=String(record.title||'').replace(/\s+구입완료\s*$/,'').trim();
+  $('#purchaseHistoryName').textContent=title||'구매항목';
+  $('#purchaseHistoryDate').textContent=String(record.date||'-');
+  $('#purchaseHistoryMemo').textContent=String(record.memo||'').trim()||'메모 없음';
+  openDialog($('#purchaseHistoryDlg'));
 }
 function actualWorkValue(date,rootId){
   const row=state.actualWork?.[date];
@@ -6636,6 +6662,7 @@ function completePurchase(id,date){
 }
 $('#purchaseCompleteForm').onsubmit=e=>{ e.preventDefault(); const date=$('#purchaseCompleteDate').value; if(!date) return; completePurchase(activePurchaseCompleteId,date); };
 $('#cancelPurchaseComplete').onclick=()=>{ activePurchaseCompleteId=''; closeDialog($('#purchaseCompleteDlg')); };
+$('#closePurchaseHistory').onclick=()=>closeDialog($('#purchaseHistoryDlg'));
 
 $('#togglePurchase').onclick=()=>{ state.settings.fixedPanelsCollapsed.purchase=!state.settings.fixedPanelsCollapsed.purchase; save(); };
 $('#purchaseForm').onsubmit=e=>{ e.preventDefault(); const id=$('#purchaseId').value, old=state.purchases.find(x=>x.id===id), maxOrder=(state.purchases||[]).reduce((m,p)=>Math.max(m,Number(p.order)||0),-1), obj={id:id||uid(),name:$('#purchaseName').value.trim(),qty:Math.max(1,Number($('#purchaseQty').value)||1),dueDate:$('#purchaseDueDate').value||'',memo:$('#purchaseMemo').value,done:false,createdAt:old?.createdAt||new Date().toISOString(),order:old?.order??(maxOrder+1)}; if(!obj.name) return; if(id) state.purchases[state.purchases.findIndex(x=>x.id===id)]=obj; else state.purchases.push(obj); closeDialog($('#purchaseDlg')); save(); };
@@ -7530,7 +7557,7 @@ function downloadBackup(){
   const now=new Date();
   const payload={
     type:'my-calendar-backup',
-    appVersion:'2.142',
+    appVersion:'2.143',
     exportedAt:now.toISOString(),
     accountEmail:currentUser.email||'',
     state
