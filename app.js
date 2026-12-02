@@ -1,4 +1,4 @@
-import { createTimetableFeature, defaultTimetable, normalizeTimetable } from './timetable.js?v=2.139';
+import { createTimetableFeature, defaultTimetable, normalizeTimetable } from './timetable.js?v=2.140';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
 import {
   getAuth, setPersistence, browserLocalPersistence, onAuthStateChanged,
@@ -91,7 +91,7 @@ function normalizeHeaderGoalColors(raw,goalCount){
 }
 
 const defaultState = () => ({
-  version: '2.139',
+  version: '2.140',
   calendars: [
     {id:'work',name:'아도라블',color:'#bfe8c9',order:1,period:'오전',capacity:5,capacityUnknown:false,capacityByDay:Object.fromEntries([0,1,2,3,4,5,6].map(d=>[d,{hours:d===0||d===6?0:5,unknown:false}])),parentId:''},
     {id:'personal',name:'개인업무',color:'#d9d9d9',order:2,period:'오후',capacity:3,capacityUnknown:false,capacityByDay:Object.fromEntries([0,1,2,3,4,5,6].map(d=>[d,{hours:d===0||d===6?0:3,unknown:false}])),parentId:''},
@@ -398,7 +398,7 @@ function normalizeState(raw){
     }
   });
   return {
-    version: '2.139',
+    version: '2.140',
     calendars,
     timetable: normalizeTimetable(s.timetable),
     trash: Array.isArray(s.trash) ? s.trash.filter(x=>x && x.id && x.type && x.title && x.deletedAt).slice(0,50).map(x=>({...x})) : [],
@@ -1529,7 +1529,7 @@ function isDone(e){
   if((e.repeat||'none')==='none') return !!e.done;
   return (e.doneDates||[]).includes(e._occurrenceStart||e.date);
 }
-// v2.139 · 선택한 캘린더의 납부일정에만 2단계 상태를 적용합니다.
+// v2.140 · 선택한 캘린더의 납부일정에만 2단계 상태를 적용합니다.
 // 기존 납부완료(done/doneDates)는 변경하지 않고 전달완료만 추가 저장합니다.
 function isTwoStagePayment(e){
   return !!e && e.kind==='payment' && !!state.calendars.find(c=>c.id===e.calId)?.paymentTwoStage;
@@ -2422,7 +2422,7 @@ function renderPayments(){
         const c=cal(e.calId);
         const amount=Number(e.paymentAmount)>0?`₩${Number(e.paymentAmount).toLocaleString('ko-KR')}`:'금액 미입력';
         const method=e.paymentMethod?` · ${esc(e.paymentMethod)}`:'';
-        (isArchived ? (sortKey,html)=>archiveRows.push({sortKey,html}) : (sortKey,html)=>push(e.calId,sortKey,html))(occ,`<div class="paymentRow ${done?'paid':''} ${twoStage?'paymentTwoStage':''} ${delivered?'paymentDelivered':''}" data-eid="${esc(e.id)}" data-occ="${esc(occ)}" style="border-left-color:${esc(c.color)}">${twoStage?paymentStageHtml(e,occ,'sidebar'):`<button type="button" class="paymentCheck" title="${done?'납부완료 취소':'납부완료 체크'}">${done?'☑':'☐'}</button>`}<button type="button" class="paymentOpen"><b>${e.important?'★ ':''}${esc(e.title)}</b><small>${esc(occ)} · ${amount}${method}${(e.repeat||'none')!=='none'?` · ${esc(repeatRuleLabel(e))}`:''}</small></button></div>`);
+        (isArchived ? (sortKey,html)=>archiveRows.push({sortKey,html}) : (sortKey,html)=>push(e.calId,sortKey,html))(occ,`<div class="paymentRow ${done?'paid':''} ${twoStage?'paymentTwoStage':''} ${delivered?'paymentDelivered':''}" data-eid="${esc(e.id)}" data-occ="${esc(occ)}" style="--payment-calendar-color:${esc(c.color)};border-left-color:${esc(c.color)}">${twoStage?paymentStageHtml(e,occ,'sidebar'):`<button type="button" class="paymentCheck" title="${done?'납부완료 취소':'납부완료 체크'}">${done?'☑':'☐'}</button>`}<button type="button" class="paymentOpen"><b>${e.important?'★ ':''}${esc(e.title)}</b><small>${esc(occ)} · ${amount}${method}${(e.repeat||'none')!=='none'?` · ${esc(repeatRuleLabel(e))}`:''}</small></button></div>`);
       }
     }else{
       // 이동된 반복 납부 회차가 이번 달에 있으면 원본의 제외 회차를
@@ -4696,7 +4696,7 @@ function refreshWorkGroupPopup(){
     const moveable=!row.done && !row.skipped && (!!row.e || !!row.custom);
     const origin=row.originDate&&row.originDate!==date?` <small>(${esc(workMemoShortDate(row.originDate))})</small>`:'';
     const twoStage=!!row.e&&isTwoStagePayment(row.e), delivered=twoStage&&isPaymentDelivered(row.e,row.e._occurrenceStart||row.e.date);
-    return `<div class="wmPopupTask ${row.done?'completed':''} ${twoStage?'paymentTwoStage':''} ${delivered?'paymentDelivered':''} ${row.skipped?'skipped':''}" data-wm-popup-key="${esc(row.key)}" ${moveable?'draggable="true"':''}><div class="wmPopupTaskMain">${twoStage?paymentStageHtml(row.e,row.e._occurrenceStart||row.e.date,'popup'):`<input type="checkbox" data-wm-popup-check="${esc(row.key)}" ${row.done?'checked':''} ${(row.e?.kind==='anniversary'||row.skipped)?'disabled':''}>`}<span title="${moveable?'드래그해서 날짜 이동':''}">${moveable?'<span class="wmDragGrip">⠿</span> ':''}${workMemoStarMarkup(row)}${esc(row.title)}${origin}</span></div>${workMemoSubtasksMarkup(row)}<div class="wmPopupTaskActions">${row.skipped?'<span class="wmSkippedMark">안 함</span>':''}${row.e&&canSkipEvent(row.e)?`<button type="button" class="wmSkipAction ${row.skipped?'active':''}" data-wm-popup-skip aria-label="${row.skipped?'미완료로 되돌리기':'안 함으로 기록'}" title="${row.skipped?'미완료로 되돌리기':'안 함으로 기록 · 삭제되지 않음'}">${row.skipped?'↶':'×'}</button>`:''}<button type="button" data-wm-popup-edit>✎ 수정·삭제</button>${moveable?`<input type="date" aria-label="이동할 날짜" value="${date}"><button type="button" data-wm-popup-move>이동</button>`:''}</div></div>`;
+    return `<div class="wmPopupTask ${row.done?'completed':''} ${twoStage?'paymentTwoStage':''} ${delivered?'paymentDelivered':''} ${row.skipped?'skipped':''}" ${twoStage?`style="--payment-calendar-color:${esc(cal(row.e.calId).color)}"`:""} data-wm-popup-key="${esc(row.key)}" ${moveable?'draggable="true"':''}><div class="wmPopupTaskMain">${twoStage?paymentStageHtml(row.e,row.e._occurrenceStart||row.e.date,'popup'):`<input type="checkbox" data-wm-popup-check="${esc(row.key)}" ${row.done?'checked':''} ${(row.e?.kind==='anniversary'||row.skipped)?'disabled':''}>`}<span title="${moveable?'드래그해서 날짜 이동':''}">${moveable?'<span class="wmDragGrip">⠿</span> ':''}${workMemoStarMarkup(row)}${esc(row.title)}${origin}</span></div>${workMemoSubtasksMarkup(row)}<div class="wmPopupTaskActions">${row.skipped?'<span class="wmSkippedMark">안 함</span>':''}${row.e&&canSkipEvent(row.e)?`<button type="button" class="wmSkipAction ${row.skipped?'active':''}" data-wm-popup-skip aria-label="${row.skipped?'미완료로 되돌리기':'안 함으로 기록'}" title="${row.skipped?'미완료로 되돌리기':'안 함으로 기록 · 삭제되지 않음'}">${row.skipped?'↶':'×'}</button>`:''}<button type="button" data-wm-popup-edit>✎ 수정·삭제</button>${moveable?`<input type="date" aria-label="이동할 날짜" value="${date}"><button type="button" data-wm-popup-move>이동</button>`:''}</div></div>`;
   }).join(''):'<div class="wmGroupPopupEmpty">해당 날짜의 업무가 없습니다.</div>'}</div></details>`;
   pop.classList.remove('hidden');
   const list=pop.querySelector('.wmGroupPopupList');if(list)list.scrollTop=currentScroll;
@@ -4966,7 +4966,7 @@ function workMemoTaskMarkup(row,date){
   const noCheck=(!!row.e?.kind && row.e.kind==='anniversary')||skipped;
   const subtasks=workMemoSubtasksMarkup(row);
   const moveable=!done&&!skipped&&!!(row.e||row.custom);
-  return `<div class="wmTask ${done?'done':''} ${twoStage?'paymentTwoStage':''} ${delivered?'paymentDelivered':''} ${skipped?'skipped':''} ${subtasks?'wmTaskWithSubtasks':''}" data-wm-task="${esc(row.key)}" data-wm-kind="${kind}" draggable="false" title="같은 업무 박스 안에서 위아래 드래그로 우선순위 변경${moveable?' · 다른 날짜로도 이동 가능':''}">${twoStage?`<span class="wmPaymentTitle">${workMemoStarMarkup(row)}<span class="wmTaskLabel">${esc(row.title)}${label}</span></span>${paymentStageHtml(row.e,row.e._occurrenceStart||row.e.date)}`:`<label><input type="checkbox" data-wm-check="${esc(row.key)}" ${done?'checked':''} ${noCheck?'disabled':''}>${workMemoStarMarkup(row)}<span class="wmTaskLabel">${esc(row.title)}${label}</span>${skipped?'<span class="wmSkippedMark">안 함</span>':''}</label>`}${type&&row.kind!=='daily'&&row.kind!=='payment'?`<small>${esc(type)}</small>`:''}${row.e&&canSkipEvent(row.e)?`<button type="button" class="wmSkipAction ${skipped?'active':''}" data-wm-skip="${esc(row.key)}" aria-label="${skipped?'미완료로 되돌리기':'안 함으로 기록'}" title="${skipped?'미완료로 되돌리기':'안 함으로 기록 · 삭제되지 않음'}">${skipped?'↶':'×'}</button>`:''}<button type="button" class="wmTaskEditBtn" data-wm-edit="${esc(row.key)}" title="수정 · 삭제" aria-label="${esc(row.title)} 수정 또는 삭제">✎</button>${moveable?`<button type="button" class="wmTaskMobileMove" data-wm-direct-date-toggle="${esc(row.key)}" aria-label="다른 날짜로 이동" title="날짜 이동">↗</button><span class="wmTaskDirectDateTools" hidden><input type="date" value="${date}" aria-label="이동할 날짜"><button type="button" data-wm-direct-date-move="${esc(row.key)}">이동</button></span>`:''}${subtasks}</div>`;
+  return `<div class="wmTask ${done?'done':''} ${twoStage?'paymentTwoStage':''} ${delivered?'paymentDelivered':''} ${skipped?'skipped':''} ${subtasks?'wmTaskWithSubtasks':''}" data-wm-task="${esc(row.key)}" data-wm-kind="${kind}" ${twoStage?`style="--payment-calendar-color:${esc(cal(row.e.calId).color)}"`:""} draggable="false" title="같은 업무 박스 안에서 위아래 드래그로 우선순위 변경${moveable?' · 다른 날짜로도 이동 가능':''}">${twoStage?`<span class="wmPaymentTitle">${workMemoStarMarkup(row)}<span class="wmTaskLabel">${esc(row.title)}${label}</span></span>${paymentStageHtml(row.e,row.e._occurrenceStart||row.e.date)}`:`<label><input type="checkbox" data-wm-check="${esc(row.key)}" ${done?'checked':''} ${noCheck?'disabled':''}>${workMemoStarMarkup(row)}<span class="wmTaskLabel">${esc(row.title)}${label}</span>${skipped?'<span class="wmSkippedMark">안 함</span>':''}</label>`}${type&&row.kind!=='daily'&&row.kind!=='payment'?`<small>${esc(type)}</small>`:''}${row.e&&canSkipEvent(row.e)?`<button type="button" class="wmSkipAction ${skipped?'active':''}" data-wm-skip="${esc(row.key)}" aria-label="${skipped?'미완료로 되돌리기':'안 함으로 기록'}" title="${skipped?'미완료로 되돌리기':'안 함으로 기록 · 삭제되지 않음'}">${skipped?'↶':'×'}</button>`:''}<button type="button" class="wmTaskEditBtn" data-wm-edit="${esc(row.key)}" title="수정 · 삭제" aria-label="${esc(row.title)} 수정 또는 삭제">✎</button>${moveable?`<button type="button" class="wmTaskMobileMove" data-wm-direct-date-toggle="${esc(row.key)}" aria-label="다른 날짜로 이동" title="날짜 이동">↗</button><span class="wmTaskDirectDateTools" hidden><input type="date" value="${date}" aria-label="이동할 날짜"><button type="button" data-wm-direct-date-move="${esc(row.key)}">이동</button></span>`:''}${subtasks}</div>`;
 }
 function workMemoMissedTasks(date){
   const previous=ds(add(parse(date),-1)),note=workMemoDay(previous);
@@ -7385,7 +7385,7 @@ $('#resetPasswordBtn').onclick=async()=>{
 };
 $('#authDlg').addEventListener('cancel',e=>e.preventDefault());
 
-// v2.139 · 서버 우선: 서버에서 마지막으로 확정된 revision만 원본으로 사용.
+// v2.140 · 서버 우선: 서버에서 마지막으로 확정된 revision만 원본으로 사용.
 // 기기 캐시는 임시 표시용이며 이전 버전의 '동기화 확인 필요' 병합창을 표시하지 않음.
 function scheduleSyncRetry(){
   clearTimeout(serverRetryTimer);
@@ -7525,7 +7525,7 @@ function downloadBackup(){
   const now=new Date();
   const payload={
     type:'my-calendar-backup',
-    appVersion:'2.139',
+    appVersion:'2.140',
     exportedAt:now.toISOString(),
     accountEmail:currentUser.email||'',
     state

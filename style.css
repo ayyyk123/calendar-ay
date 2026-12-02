@@ -4671,3 +4671,60 @@ body.wmBoardPointerSorting,body.wmBoardPointerSorting *{user-select:none!importa
 .wmPopupTask.paymentTwoStage.paymentDelivered:not(.completed) .wmPopupTaskMain {
   color:#303741!important;
 }
+
+
+/* v2.140 — 납부 2단계: 무채색으로 대체하지 않고 원래 캘린더 색상 계열을 유지.
+   전달완료: 배경/테두리만 같은 색의 옅은 톤, 글씨는 진하게.
+   납부완료: 같은 색 배경/테두리 유지, 글씨만 연하게.
+   아래 스타일은 두 단계 납부 일정에만 적용하며 다른 일정의 색은 그대로 둔다. */
+.wmPanel .wmTask.paymentTwoStage.paymentDelivered:not(.done),
+.wmPanel .wmTask.paymentTwoStage.done {
+  background:color-mix(in srgb, var(--payment-calendar-color,#d9d9d9) 22%, white)!important;
+  border-bottom-color:color-mix(in srgb, var(--payment-calendar-color,#d9d9d9) 32%, white)!important;
+  opacity:1!important;
+}
+.wmPanel .wmTask.paymentTwoStage.paymentDelivered:not(.done) .wmTaskLabel {
+  color:#303741!important; opacity:1!important; text-decoration:none!important;
+}
+.wmPanel .wmTask.paymentTwoStage.done .wmTaskLabel {
+  color:#9ba4ad!important; opacity:1!important; text-decoration:none!important;
+}
+.paymentRow.paymentTwoStage.paymentDelivered:not(.paid),
+.paymentRow.paymentTwoStage.paid {
+  background:color-mix(in srgb, var(--payment-calendar-color,#d9d9d9) 22%, white)!important;
+  border-color:color-mix(in srgb, var(--payment-calendar-color,#d9d9d9) 32%, white)!important;
+  border-left-color:color-mix(in srgb, var(--payment-calendar-color,#d9d9d9) 48%, white)!important;
+  opacity:1!important;
+}
+.paymentRow.paymentTwoStage.paymentDelivered:not(.paid) .paymentOpen b {
+  color:#303741!important;
+}
+.paymentRow.paymentTwoStage.paid .paymentOpen b,
+.paymentRow.paymentTwoStage.paid .paymentOpen small {
+  color:#9ba4ad!important;
+}
+.item.paymentTwoStage.paymentDelivered:not(.done),
+.item.paymentTwoStage.done {
+  background:color-mix(in srgb, var(--item-color,#d9d9d9) 22%, white)!important;
+  border-color:color-mix(in srgb, var(--item-color,#d9d9d9) 32%, white)!important;
+  border-left-color:color-mix(in srgb, var(--item-color,#d9d9d9) 48%, white)!important;
+  box-shadow:none!important;opacity:1!important;
+}
+.item.paymentTwoStage.paymentDelivered:not(.done) .itemTitle {
+  color:#303741!important;opacity:1!important;text-decoration:none!important;
+}
+.item.paymentTwoStage.done .itemTitle {
+  color:#9ba4ad!important;opacity:1!important;text-decoration:none!important;
+}
+.wmPopupTask.paymentTwoStage.paymentDelivered:not(.completed),
+.wmPopupTask.paymentTwoStage.completed {
+  background:color-mix(in srgb, var(--payment-calendar-color,#d9d9d9) 22%, white)!important;
+  border-color:color-mix(in srgb, var(--payment-calendar-color,#d9d9d9) 32%, white)!important;
+  opacity:1!important;
+}
+.wmPopupTask.paymentTwoStage.paymentDelivered:not(.completed) .wmPopupTaskMain {
+  color:#303741!important;
+}
+.wmPopupTask.paymentTwoStage.completed .wmPopupTaskMain {
+  color:#9ba4ad!important;
+}
