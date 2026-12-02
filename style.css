@@ -4812,3 +4812,10 @@ body.wmBoardPointerSorting,body.wmBoardPointerSorting *{user-select:none!importa
 #eventPhotoViewerImg{display:block;max-height:calc(94dvh - 76px);max-width:100%;width:auto;height:auto;margin:auto;object-fit:contain}
 .eventPhotoPopoverOpen{border:0;background:transparent;padding:1px 0;color:#3563a3;font-size:11px;text-decoration:underline;cursor:pointer}
 @media(max-width:760px){.eventPhotoTile{width:72px;height:72px}.eventPhotoSection{padding:8px}.eventPhotoButtons button{padding:6px 8px}.eventPhotoViewerDlg{padding:10px;width:96vw}}
+
+/* v2.146: recover from stalled photo uploads without blocking the event editor */
+.eventPhotoRecoveryButtons{display:flex;gap:6px;flex-wrap:wrap}
+.eventPhotoRecoveryButtons button{font-family:inherit;font-size:11px;padding:6px 9px;border-radius:4px;border:1px solid #cdd7e2;background:#fff;color:#43556a;cursor:pointer}
+.eventPhotoRecoveryButtons button[hidden]{display:none!important}
+#eventPhotoUploadCancel{border-color:#dea7a1;color:#aa352c;background:#fff6f5}
+#eventPhotoSaveWithout{border-color:#b9c7d9;color:#365e92;background:#f6f9fe}

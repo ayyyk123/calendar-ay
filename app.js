@@ -1,5 +1,5 @@
-import { createTimetableFeature, defaultTimetable, normalizeTimetable } from './timetable.js?v=2.144';
-import { createEventPhotoManager, normalizeEventPhotos } from './event-photos.js?v=2.144';
+import { createTimetableFeature, defaultTimetable, normalizeTimetable } from './timetable.js?v=2.146';
+import { createEventPhotoManager, normalizeEventPhotos } from './event-photos.js?v=2.146';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
 import {
   getAuth, setPersistence, browserLocalPersistence, onAuthStateChanged,
@@ -7,9 +7,9 @@ import {
   sendPasswordResetEmail
 } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
 import {
-  getFirestore, doc, getDoc, getDocFromServer, runTransaction, onSnapshot, serverTimestamp
+  getFirestore, doc, getDoc, getDocFromServer, setDoc, runTransaction, onSnapshot, serverTimestamp
 } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
-import { getStorage, ref as photoStorageRef, uploadBytes, getDownloadURL } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-storage.js';
+import { getStorage, ref as photoStorageRef, getDownloadURL } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-storage.js';
 
 const FIREBASE_CONFIG = {
   apiKey: 'AIzaSyAG1fSeZNxx5I1--zM_bW0iVQu53ggRjDc',
@@ -94,7 +94,7 @@ function normalizeHeaderGoalColors(raw,goalCount){
 }
 
 const defaultState = () => ({
-  version: '2.144',
+  version: '2.146',
   calendars: [
     {id:'work',name:'아도라블',color:'#bfe8c9',order:1,period:'오전',capacity:5,capacityUnknown:false,capacityByDay:Object.fromEntries([0,1,2,3,4,5,6].map(d=>[d,{hours:d===0||d===6?0:5,unknown:false}])),parentId:''},
     {id:'personal',name:'개인업무',color:'#d9d9d9',order:2,period:'오후',capacity:3,capacityUnknown:false,capacityByDay:Object.fromEntries([0,1,2,3,4,5,6].map(d=>[d,{hours:d===0||d===6?0:3,unknown:false}])),parentId:''},
@@ -119,10 +119,53 @@ let cursor = new Date();
 let view = 'week';
 let mobileSelectedDate = '';
 let currentUser = null;
+// Photo data lives in separate Firestore documents under each authenticated user.
+// The calendar state saves only a document path: it never embeds photo bytes.
+// Do not rely on Cloud Storage (requires Blaze billing since Feb 2026) for NEW uploads.
+async function photoBlobToDataUrl(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(Error('사진을 읽지 못했어요.'));
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.readAsDataURL(blob);
+  });
+}
+async function savePhotoDocument(path, blob, type) {
+  if (!currentUser || !path.startsWith(`users/${currentUser.uid}/calendarPhotos/`)) {
+    throw Error('사진 저장 권한을 확인할 수 없어요. 다시 로그인해 주세요.');
+  }
+  const photoData = await photoBlobToDataUrl(blob);
+  if (photoData.length > 730000) throw Error('사진이 너무 커서 저장할 수 없어요. 다른 사진을 선택해 주세요.');
+  const photoRef = doc(db, path);
+  await setDoc(photoRef, {
+    image: photoData, mimeType: type, uploadedAt: serverTimestamp(), bytes: blob.size
+  });
+  // Do not report success until an actual SERVER read confirms the photo document.
+  const saved = await getDocFromServer(photoRef);
+  if (!saved.exists() || saved.data()?.image !== photoData) {
+    throw Error('사진 서버 저장을 확인하지 못했어요. 다시 시도해 주세요.');
+  }
+  return true;
+}
+async function loadPhotoUrl(path) {
+  if (!currentUser || !path.startsWith(`users/${currentUser.uid}/`)) {
+    throw Error('사진 열기 권한을 확인할 수 없어요.');
+  }
+  if (path.includes('/calendarPhotos/')) {
+    const photoDoc = await getDoc(doc(db, path));
+    const photoData = photoDoc.exists() ? photoDoc.data()?.image : '';
+    if (!/^data:image\/(?:jpeg|png|webp);base64,/.test(photoData || '')) {
+      throw Error('서버에서 사진을 찾을 수 없어요.');
+    }
+    return photoData;
+  }
+  // Preserve compatibility with pre-v2.146 photos already stored in Storage.
+  return getDownloadURL(photoStorageRef(imageStorage, path));
+}
 const eventPhotos = createEventPhotoManager({
   currentUser: () => currentUser,
-  upload: (path, blob, type) => uploadBytes(photoStorageRef(imageStorage, path), blob, {contentType: type}),
-  resolveUrl: path => getDownloadURL(photoStorageRef(imageStorage, path))
+  upload: savePhotoDocument,
+  resolveUrl: loadPhotoUrl
 });
 
 let unsubscribeDoc = null;
@@ -409,7 +452,7 @@ function normalizeState(raw){
     }
   });
   return {
-    version: '2.144',
+    version: '2.146',
     calendars,
     timetable: normalizeTimetable(s.timetable),
     trash: Array.isArray(s.trash) ? s.trash.filter(x=>x && x.id && x.type && x.title && x.deletedAt).slice(0,50).map(x=>({...x})) : [],
@@ -6195,7 +6238,14 @@ window.__newEvent=openEvent;
 function openDialog(d){ if(!d.open) d.showModal(); }
 function closeDialog(d){ if(d.open) d.close(); }
 $('#eventDlg').addEventListener('close',()=>eventPhotos.close());
-$('#eventDlg').addEventListener('cancel',e=>{if($('#saveEvent')?.disabled)e.preventDefault();});
+let closeEventAfterPhotoAbort = false;
+$('#eventDlg').addEventListener('cancel',e=>{
+  if (eventPhotos.isUploading()) {
+    e.preventDefault();
+    closeEventAfterPhotoAbort = true;
+    eventPhotos.cancelUpload();
+  }
+});
 
 
 let sidebarSeriesEditActive = false;
@@ -6481,16 +6531,23 @@ $('#eventForm').onsubmit=async e=>{
     submitBtn.textContent='사진 저장 중…';
     photoAttachments=await eventPhotos.uploadPending(eventId);
   } catch (err) {
-    const reason = String(err?.code||'').includes('storage/unauthorized')
-      ? 'Firebase Storage 접근 권한이 없어. Firebase 콘솔에서 사진 저장 규칙을 확인해 줘.'
-      : String(err?.code||'').includes('storage/quota')
-      ? 'Firebase Storage 용량 제한이 걸렸어.'
-      : (err?.message||'인터넷 연결이나 Firebase Storage 설정을 확인해 줘.');
-    alert(`사진을 서버에 저장하지 못했어. 일정은 아직 저장하지 않았어.\n${reason}`);
+    const reason = String(err?.code||'').includes('permission-denied')
+      ? '사진 저장 권한이 없어. Firebase Firestore 보안 규칙을 확인해 줘.'
+      : String(err?.code||'').includes('resource-exhausted')
+      ? 'Firebase 데이터베이스 저장 용량이나 사용 한도를 확인해 줘.'
+      : (err?.message||'인터넷 연결이나 Firebase Firestore 설정을 확인해 줘.');
+    if (err?.code !== 'photo/cancelled') {
+      alert(`사진을 서버에 저장하지 못했어. 일정은 아직 저장하지 않았어.\n${reason}\n사진을 제외하고 저장하거나 다시 시도할 수 있어.`);
+    }
     return;
   } finally {
     submitBtn.disabled=false;
     submitBtn.textContent=originalLabel;
+    if (closeEventAfterPhotoAbort) {
+      closeEventAfterPhotoAbort=false;
+      activeEventOccurrence=null; sidebarSeriesEditActive=false; openedSidebarNonEndFingerprint='';
+      closeDialog($('#eventDlg'));
+    }
   }
   collectPrepDailyNotes();
   const checklist=checklistFromText($('#checklistText').value,checklistItems(old||{}));
@@ -6563,7 +6620,14 @@ $('#editWholeSeries').onclick=()=>{
   finishRepeatEdit();
 };
 $('#cancelRepeatEdit').onclick=()=>{ pendingRepeatEdit=null; sidebarSeriesEditActive=false; closeDialog($('#repeatEditDlg')); };
-$('#cancelEvent').onclick=()=>{ if($('#saveEvent').disabled) return; activeEventOccurrence=null; sidebarSeriesEditActive=false; openedSidebarNonEndFingerprint=''; closeDialog($('#eventDlg')); };
+$('#cancelEvent').onclick=()=>{
+  if (eventPhotos.isUploading()) {
+    closeEventAfterPhotoAbort=true;
+    eventPhotos.cancelUpload();
+    return;
+  }
+  activeEventOccurrence=null; sidebarSeriesEditActive=false; openedSidebarNonEndFingerprint=''; closeDialog($('#eventDlg'));
+};
 $('#eventSkipBtn').onclick=()=>{
   const id=$('#eid').value,ev=state.events.find(x=>x.id===id);
   if(!canSkipEvent(ev))return;
@@ -7605,7 +7669,7 @@ function downloadBackup(){
   const now=new Date();
   const payload={
     type:'my-calendar-backup',
-    appVersion:'2.144',
+    appVersion:'2.146',
     exportedAt:now.toISOString(),
     accountEmail:currentUser.email||'',
     state
