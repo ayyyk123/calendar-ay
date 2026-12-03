@@ -1,5 +1,5 @@
-import { createTimetableFeature, defaultTimetable, normalizeTimetable } from './timetable.js?v=2.148';
-import { createEventPhotoManager, normalizeEventPhotos } from './event-photos.js?v=2.148';
+import { createTimetableFeature, defaultTimetable, normalizeTimetable } from './timetable.js?v=2.149';
+import { createEventPhotoManager, normalizeEventPhotos } from './event-photos.js?v=2.149';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
 import {
   getAuth, setPersistence, browserLocalPersistence, onAuthStateChanged,
@@ -94,7 +94,7 @@ function normalizeHeaderGoalColors(raw,goalCount){
 }
 
 const defaultState = () => ({
-  version: '2.148',
+  version: '2.149',
   calendars: [
     {id:'work',name:'아도라블',color:'#bfe8c9',order:1,period:'오전',capacity:5,capacityUnknown:false,capacityByDay:Object.fromEntries([0,1,2,3,4,5,6].map(d=>[d,{hours:d===0||d===6?0:5,unknown:false}])),parentId:''},
     {id:'personal',name:'개인업무',color:'#d9d9d9',order:2,period:'오후',capacity:3,capacityUnknown:false,capacityByDay:Object.fromEntries([0,1,2,3,4,5,6].map(d=>[d,{hours:d===0||d===6?0:3,unknown:false}])),parentId:''},
@@ -452,7 +452,7 @@ function normalizeState(raw){
     }
   });
   return {
-    version: '2.148',
+    version: '2.149',
     calendars,
     timetable: normalizeTimetable(s.timetable),
     trash: Array.isArray(s.trash) ? s.trash.filter(x=>x && x.id && x.type && x.title && x.deletedAt).slice(0,50).map(x=>({...x})) : [],
@@ -849,6 +849,23 @@ function restoreTrashEntry(item){
   switch(item.type){
     case 'event':
       if(state.events.some(e=>e.id===x.id))return conflict('같은 ID의 일정');
+      if(x.mergedPlacementSourceIds?.length){
+        // 묶음 배정을 복구할 때 기존 월별 배정도 함께 연결을 복구합니다.
+        const sources=x.mergedPlacementSourceIds.map(id=>state.events.find(e=>String(e.id)===String(id)));
+        if(sources.some(e=>!e||e.mergedIntoId&&String(e.mergedIntoId)!==String(x.id))){
+          alert('연결된 지난달 배정이 없거나 다른 업무와 이미 연결돼 있어 묶음 배정을 복구할 수 없어요. 기존 배정은 건드리지 않았습니다.');
+          return false;
+        }
+        for(const src of sources){
+          src.mergedBeforeDone=!!src.done;
+          src.mergedIntoId=x.id;
+          src.mergedFromDate=src.date;
+          src.mergedAtDate=x.date;
+          src.done=!!x.done;
+          if(x.done)src.mergedCompletedOn=x.date;
+          else delete src.mergedCompletedOn;
+        }
+      }
       state.events.push(x);return true;
     case 'occurrence':{
       const ev=state.events.find(e=>e.id===x.eventId);
@@ -1527,6 +1544,8 @@ function buildOccurrenceMap(rangeStart, rangeEnd, options={}){
     if(due && due>=rangeStart && due<=rangeEnd && map[due]) map[due].push(purchaseDueVirtualEvent(p));
   }
   for(const e of state.events){
+    // 월별 묶음 처리된 지난달 배정 기록은 보존하되 달력/시간 집계에는 중복 표시하지 않습니다.
+    if(e.mergedIntoId)continue;
     // 캘린더 필터 중에도 공통 일정(D-Day/기념일, 예약·약속)은 항상 남긴다.
     const alwaysCommon=e.kind==='anniversary'||e.kind==='appointment'||e.sourceType==='purchase';
     if(!includePurchases && e.sourceType==='purchase') continue;
@@ -1729,7 +1748,10 @@ function setOccurrenceDoneState(e,occ,done){
   if(!e) return;
   const key=occ||e.date;
   if(done) clearSkipped(e,key);
-  if((e.repeat||'none')==='none') e.done=!!done;
+  if((e.repeat||'none')==='none'){
+    e.done=!!done;
+    if(e.mergedPlacementSourceIds?.length)setMergedManualCompletion(e,done);
+  }
   else{
     e.doneDates=Array.isArray(e.doneDates)?e.doneDates:[];
     const set=new Set(e.doneDates);
@@ -1780,6 +1802,7 @@ function eventItemHtml(e, compact=false){
   const shownTitle=prepDay
     ? prepDisplayTitle
     : (deadlineItem?`마감 · ${e.title}`:anniversaryDisplayTitle(e,renderDate))+(e.memoOriginalDate&&e.memoOriginalDate!==renderDate?` (${Number(e.memoOriginalDate.slice(5,7))}/${Number(e.memoOriginalDate.slice(8,10))})`:'');
+  const combinedLabel=manualMergeLabel(e);
   const detail=[];
   if(prepDay){ detail.push(preparationSummary(e)); if(prepNote) detail.push(prepNote); }
   else if(!e.allDay && e.start) detail.push(e.start + (e.end?`–${e.end}`:''));
@@ -1803,7 +1826,7 @@ function eventItemHtml(e, compact=false){
   const carryBadge=inLabel?`<span class="carryBadge carryIn" title="${esc(inLabel)}">↪</span>`:'';
   const amountInline=!prepDay&&payment&&Number(e.paymentAmount)>0?`<span class="inlineMeta">₩${Number(e.paymentAmount).toLocaleString('ko-KR')}</span>`:'';
   return `<div class="item ${done?'done':''} ${paymentTwoStage?'paymentTwoStage':''} ${paymentDelivered?'paymentDelivered':''} ${skipped?'skipped':''} ${missed?'prepMissedItem':''} kind-${esc(e.kind||'event')} ${recurring&&!prepDay?'recurringItem':''} ${payment&&!prepDay?'paymentItem':''} ${e.fixedId?'manualPlacedItem':''} ${e.flexibleId?'flexiblePlacedItem':''} ${inLabel?'carriedIn':''} ${outRecord?'carriedOut':''} ${prepDay?'prepDayItem':''} ${prepDeadlineDay?'prepDeadlineDayItem':''} ${deadlineItem?'prepDeadlineItem':''} ${deadlineItem&&deadlineComplete?'prepDeadlineComplete':''} ${deadlineItem&&deadlineClosed&&!deadlineComplete?'prepDeadlineClosed':''}" draggable="${drag}" data-eid="${esc(e.id)}" data-occurrence="${esc(e._occurrenceStart||e.date)}" data-render-date="${esc(renderDate)}" data-cal-id="${esc(e.calId)}" data-lane="${payment?'payment':'work'}" data-prep-day="${prepDay?'1':''}" data-prep-completed="${prepDay?(done?'yes':'no'):''}" data-prep-key="${prepDay?esc(e._prepKey||''):''}" data-prep-source-date="${prepDay?esc(e._prepSourceDate||''):''}" data-prep-type="${prepDay?esc(e._prepType||''):''}" data-prep-rule-id="${prepDay?esc(e._prepRuleId||''):''}" data-prep-event="${e.prepEnabled?'1':''}" data-purchase-due="${purchaseDue?'1':''}" data-purchase-id="${purchaseDue?esc(e.purchaseId||''):''}" style="--item-color:${esc(c.color)};border-left-color:${esc(c.color)};${prepDay&&done?'background:#f1f3f5!important;box-shadow:none!important;opacity:.66!important;border-color:#d8dfe5!important;':''}">
-    <div class="itemRow">${dragHandle}${!prepDay&&e.important?`<button type="button" class="importanceBtn on" data-action="importance" aria-label="중요 표시 해제" title="중요 표시 해제">★</button>`:''}${mainCheck}${missed?`<span class="prepMissedMark" title="못함">✕</span>`:''}<div class="itemTitle" title="${esc(tooltip)}">${timePrefix}<span class="durationPrefix">${esc(durationPrefix)}</span>${!prepDay&&payment?'₩ ':(!checkable&&!prepDay?kindPrefix(e):'')}${esc(shownTitle)}</div>${skipped?'<span class="skipBadge" title="안 함 · 기록은 유지됨">안 함</span>':''}${amountInline}${repeatBadge}${carryBadge}${checklistButton}</div>
+    <div class="itemRow">${dragHandle}${!prepDay&&e.important?`<button type="button" class="importanceBtn on" data-action="importance" aria-label="중요 표시 해제" title="중요 표시 해제">★</button>`:''}${mainCheck}${missed?`<span class="prepMissedMark" title="못함">✕</span>`:''}<div class="itemTitle" title="${esc(tooltip)}">${timePrefix}<span class="durationPrefix">${esc(durationPrefix)}</span>${!prepDay&&payment?'₩ ':(!checkable&&!prepDay?kindPrefix(e):'')}${esc(shownTitle)}</div>${combinedLabel?`<span class="manualMergeBadge" title="이번 배정으로 함께 처리할 월">${esc(combinedLabel)}</span>`:''}${skipped?'<span class="skipBadge" title="안 함 · 기록은 유지됨">안 함</span>':''}${amountInline}${repeatBadge}${carryBadge}${checklistButton}</div>
     ${expanded?checklistHtml(e,false):''}
   </div>`;
 }
@@ -2133,6 +2156,99 @@ function manualPlacementSourceId(e){
 function manualPlacementEvents(id){
   return state.events.filter(e=>manualPlacementSourceId(e)===String(id)&&typeof e.date==='string');
 }
+// v2.149: 달력에는 하나로 보이지만 처리 기준 월별 원본 배정은 별도로 보존합니다.
+function manualMergeMonths(e){
+  if(!e || !manualPlacementSourceId(e))return [];
+  const months=[manualPlacementMonth(e),...(Array.isArray(e.mergedPlacementMonths)?e.mergedPlacementMonths:[])];
+  for(const srcId of (e.mergedPlacementSourceIds||[])){
+    const src=state.events.find(x=>String(x.id)===String(srcId));
+    if(src)months.push(manualPlacementMonth(src));
+  }
+  return [...new Set(months.filter(m=>/^\d{4}-\d{2}$/.test(m)))].sort();
+}
+function manualMergeLabel(e){
+  const months=manualMergeMonths(e);
+  if(months.length<2)return '';
+  const yearSet=new Set(months.map(x=>x.slice(0,4)));
+  return months.map(x=>yearSet.size>1?`${x.slice(0,4)}년 ${Number(x.slice(5))}월분`:`${Number(x.slice(5))}월분`).join(' + ');
+}
+function pendingPreviousManualPlacements(fixedId,targetDate){
+  const targetMonth=String(targetDate).slice(0,7);
+  return manualPlacementEvents(fixedId).filter(e=>
+    !e.mergedIntoId && manualPlacementMonth(e) && manualPlacementMonth(e)<targetMonth &&
+    !isDone({...e,_occurrenceStart:e.date}) && !isSkipped({...e,_occurrenceStart:e.date})
+  ).sort((a,b)=>manualPlacementMonth(a).localeCompare(manualPlacementMonth(b))||String(a.date).localeCompare(String(b.date)));
+}
+function promptManualMerge(f,targetDate,candidates){
+  if(!candidates.length)return Promise.resolve([]);
+  const dlg=document.getElementById('manualMergeDlg');
+  if(!dlg)return Promise.resolve(null); // fail closed, never silently merge
+  document.getElementById('manualMergeName').textContent=f.name;
+  document.getElementById('manualMergeTarget').textContent=targetDate;
+  const grouped=new Map();
+  for(const ev of candidates){
+    const month=manualPlacementMonth(ev);
+    if(!grouped.has(month))grouped.set(month,[]);
+    grouped.get(month).push(ev);
+  }
+  document.getElementById('manualMergeCandidates').innerHTML=[...grouped].map(([month,evs])=>
+    `<label class="manualMergeChoice"><input type="checkbox" data-merge-month="${esc(month)}" checked><span><b>${esc(month)}분 (미완료)</b><small>기존 배정: ${esc(evs.map(e=>e.date).join(', '))}</small></span></label>`
+  ).join('');
+  return new Promise(resolve=>{
+    let finished=false;
+    const finish=value=>{
+      if(finished)return;finished=true;
+      dlg.oncancel=null;dlg.onclose=null;
+      if(dlg.open)dlg.close();
+      resolve(value);
+    };
+    document.getElementById('manualMergeConfirm').onclick=()=>{
+      const selected=new Set([...dlg.querySelectorAll('[data-merge-month]:checked')].map(x=>x.dataset.mergeMonth));
+      finish(candidates.filter(ev=>selected.has(manualPlacementMonth(ev))));
+    };
+    document.getElementById('manualMergeOnlyCurrent').onclick=()=>finish([]);
+    document.getElementById('manualMergeCancel').onclick=()=>finish(null);
+    dlg.oncancel=ev=>{ev.preventDefault();finish(null);};
+    dlg.onclose=()=>{if(!finished){finished=true;resolve(null);}};
+    dlg.showModal();
+  });
+}
+function attachManualMerge(primary,candidates){
+  if(!candidates.length)return;
+  const ids=[];
+  for(const src of candidates){
+    if(src.mergedIntoId||isDone(src)||isSkipped(src))continue;
+    src.mergedIntoId=primary.id;
+    src.mergedFromDate=src.date;
+    src.mergedAtDate=primary.date;
+    src.mergedBeforeDone=!!src.done;
+    ids.push(src.id);
+  }
+  if(ids.length){
+    primary.mergedPlacementSourceIds=ids;
+    primary.mergedPlacementMonths=manualMergeMonths(primary);
+  }
+}
+function unmergeManualChildren(primary){
+  if(!primary?.mergedPlacementSourceIds?.length)return;
+  for(const id of primary.mergedPlacementSourceIds){
+    const src=state.events.find(e=>String(e.id)===String(id) && String(e.mergedIntoId||'')===String(primary.id));
+    if(!src)continue;
+    src.done=!!src.mergedBeforeDone;
+    delete src.mergedIntoId;delete src.mergedFromDate;delete src.mergedAtDate;
+    delete src.mergedCompletedOn;delete src.mergedBeforeDone;
+  }
+}
+function setMergedManualCompletion(primary,done){
+  if(!Array.isArray(primary?.mergedPlacementSourceIds))return;
+  for(const id of primary.mergedPlacementSourceIds){
+    const src=state.events.find(e=>String(e.id)===String(id)&&String(e.mergedIntoId||'')===String(primary.id));
+    if(!src)continue;
+    src.done=!!done;
+    if(done)src.mergedCompletedOn=primary.date;
+    else delete src.mergedCompletedOn;
+  }
+}
 function manualPreviousPlacementNotice(id,month){
   const past=manualPlacementEvents(id).filter(e=>manualPlacementMonth(e)<month && e.date.startsWith(month));
   if(!past.length)return '';
@@ -2140,7 +2256,9 @@ function manualPreviousPlacementNotice(id,month){
     const origin=manualPlacementMonth(e);
     const done=isDone(e),skip=isSkipped(e);
     const status=skip?'안 함':done?'완료':'미완료';
-    return `<span class="manualPreviousAssignment" title="${esc(`${origin}에 배정한 업무 · 현재 ${e.date} · ${status}`)}">지난달 배치건 (${esc(origin.slice(5))}월 → ${esc(e.date.slice(5).replace('-','/'))} · ${status})</span>`;
+    const combined=!!e.mergedIntoId;
+    const actualDate=combined?(state.events.find(x=>String(x.id)===String(e.mergedIntoId))?.date||e.mergedAtDate||e.date):e.date;
+    return `<span class="manualPreviousAssignment" title="${esc(`${origin} 배치 · ${actualDate} ${combined?'함께 처리':'현재 배정'} · ${status}`)}">지난달 배치건 (${esc(origin.slice(5))}월 → ${esc(actualDate.slice(5).replace('-','/'))}${combined?' · 합쳐 처리':''} · ${status})</span>`;
   }).join('');
 }
 function manualPlacementSortKey(x){
@@ -2303,7 +2421,7 @@ function renderManualPlacementPreview(){
     .filter(f=>String(f.calId||'')===String(manualPreviewCalId))
     .map(f=>String(f.id)));
   const byDay=new Map();
-  state.events.filter(e=>e.fixedId && relevantFixedIds.has(String(e.fixedId)) &&
+  state.events.filter(e=>!e.mergedIntoId && e.fixedId && relevantFixedIds.has(String(e.fixedId)) &&
     typeof e.date==='string' && e.date>=begin && e.date<=end)
     .forEach(e=>{const list=byDay.get(e.date)||[];list.push(e);byDay.set(e.date,list);});
   const days=Array.from({length:weeks*7},(_,i)=>{
@@ -3360,7 +3478,7 @@ function bindItems(){
       x.classList.add('dropReady');
     };
     x.ondragleave=e=>{ if(!x.contains(e.relatedTarget)) x.classList.remove('dropReady'); };
-    x.ondrop=e=>{
+    x.ondrop=async e=>{
       e.preventDefault(); e.stopPropagation(); x.classList.remove('dropReady');
       const payload=activeDrag||readDragPayload(e.dataTransfer); activeDrag=null; stopMultiWeekDragScroll(); document.body.classList.remove('calendarEventDragging');
       if(!payload) return;
@@ -3372,7 +3490,17 @@ function bindItems(){
       if(payload.type==='fixed'){
         const f=state.fixed.find(z=>z.id===payload.id);
         if(f){
-          state.events.push({id:uid(),title:f.name,calId:f.calId,date:x.dataset.dropdate,endDate:x.dataset.dropdate,allDay:true,start:'',end:'',hours:f.hours,noDuration:!!f.noDuration,kind:'event',place:'',repeat:'none',repeatRule:null,memo:f.memo||'',fixedId:f.id,fixedPlacementMonth:x.dataset.dropdate.slice(0,7),fixedAssignedDate:x.dataset.dropdate,important:!!f.important,done:false,doneDates:[],checklist:structuredClone(f.checklist||[]),checklistDoneByDate:{},orderByDate:{}});
+          const targetDate=x.dataset.dropdate;
+          const past=pendingPreviousManualPlacements(f.id,targetDate);
+          const mergeCandidates=await promptManualMerge(f,targetDate,past);
+          if(mergeCandidates===null)return; // 사용자가 취소한 배정은 생성하지 않습니다.
+          // 사용자가 팝업을 열어둔 사이 다른 기기 데이터가 적용된 경우에도 중복 배정을 방지합니다.
+          if(manualPlacementEvents(f.id).some(e=>!e.mergedIntoId&&manualPlacementMonth(e)===targetDate.slice(0,7))){
+            alert('이 달의 업무가 이미 배정되어 있어요. 목록을 다시 확인해 주세요.');return;
+          }
+          const placed={id:uid(),title:f.name,calId:f.calId,date:targetDate,endDate:targetDate,allDay:true,start:'',end:'',hours:f.hours,noDuration:!!f.noDuration,kind:'event',place:'',repeat:'none',repeatRule:null,memo:f.memo||'',fixedId:f.id,fixedPlacementMonth:targetDate.slice(0,7),fixedAssignedDate:targetDate,important:!!f.important,done:false,doneDates:[],checklist:structuredClone(f.checklist||[]),checklistDoneByDate:{},orderByDate:{}};
+          state.events.push(placed);
+          attachManualMerge(placed,mergeCandidates);
           save();
         }
         return;
@@ -3587,6 +3715,12 @@ function moveEventToDate(id,newDate,occurrence='',sourceDay=''){
     const oldDate=e.date;
     if(e.fixedId){ e.fixedPlacementMonth=manualPlacementMonth(e); e.fixedAssignedDate=manualOriginalPlacementDate(e)||oldDate; }
     e.date=newDate; e.endDate=ds(add(parse(newDate),span));
+    if(e.mergedPlacementSourceIds?.length){
+      for(const id of e.mergedPlacementSourceIds){
+        const src=state.events.find(x=>String(x.id)===String(id)&&String(x.mergedIntoId||'')===String(e.id));
+        if(src){src.mergedAtDate=newDate;if(src.mergedCompletedOn)src.mergedCompletedOn=newDate;}
+      }
+    }
     if(e.orderByDate){ delete e.orderByDate[oldDate]; delete e.orderByDate[newDate]; }
     if(e.checklistDoneByDate?.[oldDate]){ e.checklistDoneByDate[newDate]=e.checklistDoneByDate[oldDate]; delete e.checklistDoneByDate[oldDate]; }
     if((e.skipDates||[]).includes(oldDate)){clearSkipped(e,oldDate);e.skipDates.push(newDate);}
@@ -3660,12 +3794,24 @@ function toggleSkip(id,occ){
   const currentlySkipped=e.skipDates.includes(key);
   if(currentlySkipped){
     clearSkipped(e,key);
+    if(e.mergedPlacementSourceIds?.length){
+      for(const id of e.mergedPlacementSourceIds){
+        const src=state.events.find(x=>String(x.id)===String(id)&&String(x.mergedIntoId||'')===String(e.id));
+        if(src)clearSkipped(src,src.date);
+      }
+    }
   }else{
     // The user did not finish this task. A saved checklist or done flag must not count as completed.
     setOccurrenceDoneState(e,key,false);
     if(isTwoStagePayment(e))setPaymentDelivered(e,key,false);
     if(e.checklistDoneByDate?.[key]) delete e.checklistDoneByDate[key];
     e.skipDates=[...new Set([...e.skipDates,key])].sort();
+    if(e.mergedPlacementSourceIds?.length){
+      for(const id of e.mergedPlacementSourceIds){
+        const src=state.events.find(x=>String(x.id)===String(id)&&String(x.mergedIntoId||'')===String(e.id));
+        if(src){src.done=false;src.skipDates=[...new Set([...(src.skipDates||[]),src.date])];}
+      }
+    }
   }
   save();
 }
@@ -4858,7 +5004,7 @@ function refreshWorkGroupPopup(){
     const moveable=!row.done && !row.skipped && (!!row.e || !!row.custom);
     const origin=row.originDate&&row.originDate!==date?` <small>(${esc(workMemoShortDate(row.originDate))})</small>`:'';
     const twoStage=!!row.e&&isTwoStagePayment(row.e), delivered=twoStage&&isPaymentDelivered(row.e,row.e._occurrenceStart||row.e.date);
-    return `<div class="wmPopupTask ${row.done?'completed':''} ${twoStage?'paymentTwoStage':''} ${delivered?'paymentDelivered':''} ${row.skipped?'skipped':''}" ${twoStage?`style="--payment-calendar-color:${esc(cal(row.e.calId).color)}"`:""} data-wm-popup-key="${esc(row.key)}" ${moveable?'draggable="true"':''}><div class="wmPopupTaskMain">${twoStage?paymentStageHtml(row.e,row.e._occurrenceStart||row.e.date,'popup'):`<input type="checkbox" data-wm-popup-check="${esc(row.key)}" ${row.done?'checked':''} ${(row.e?.kind==='anniversary'||row.skipped)?'disabled':''}>`}<span title="${moveable?'드래그해서 날짜 이동':''}">${moveable?'<span class="wmDragGrip">⠿</span> ':''}${workMemoStarMarkup(row)}${esc(row.title)}${origin}</span></div>${workMemoSubtasksMarkup(row)}<div class="wmPopupTaskActions">${row.skipped?'<span class="wmSkippedMark">안 함</span>':''}${row.e&&canSkipEvent(row.e)?`<button type="button" class="wmSkipAction ${row.skipped?'active':''}" data-wm-popup-skip aria-label="${row.skipped?'미완료로 되돌리기':'안 함으로 기록'}" title="${row.skipped?'미완료로 되돌리기':'안 함으로 기록 · 삭제되지 않음'}">${row.skipped?'↶':'×'}</button>`:''}<button type="button" data-wm-popup-edit>✎ 수정·삭제</button>${moveable?`<input type="date" aria-label="이동할 날짜" value="${date}"><button type="button" data-wm-popup-move>이동</button>`:''}</div></div>`;
+    return `<div class="wmPopupTask ${row.done?'completed':''} ${twoStage?'paymentTwoStage':''} ${delivered?'paymentDelivered':''} ${row.skipped?'skipped':''}" ${twoStage?`style="--payment-calendar-color:${esc(cal(row.e.calId).color)}"`:""} data-wm-popup-key="${esc(row.key)}" ${moveable?'draggable="true"':''}><div class="wmPopupTaskMain">${twoStage?paymentStageHtml(row.e,row.e._occurrenceStart||row.e.date,'popup'):`<input type="checkbox" data-wm-popup-check="${esc(row.key)}" ${row.done?'checked':''} ${(row.e?.kind==='anniversary'||row.skipped)?'disabled':''}>`}<span title="${moveable?'드래그해서 날짜 이동':''}">${moveable?'<span class="wmDragGrip">⠿</span> ':''}${workMemoStarMarkup(row)}${esc(row.title)}${origin}${row.e&&manualMergeLabel(row.e)?` <span class="manualMergeWorkBadge">${esc(manualMergeLabel(row.e))} · 함께 처리</span>`:''}</span></div>${workMemoSubtasksMarkup(row)}<div class="wmPopupTaskActions">${row.skipped?'<span class="wmSkippedMark">안 함</span>':''}${row.e&&canSkipEvent(row.e)?`<button type="button" class="wmSkipAction ${row.skipped?'active':''}" data-wm-popup-skip aria-label="${row.skipped?'미완료로 되돌리기':'안 함으로 기록'}" title="${row.skipped?'미완료로 되돌리기':'안 함으로 기록 · 삭제되지 않음'}">${row.skipped?'↶':'×'}</button>`:''}<button type="button" data-wm-popup-edit>✎ 수정·삭제</button>${moveable?`<input type="date" aria-label="이동할 날짜" value="${date}"><button type="button" data-wm-popup-move>이동</button>`:''}</div></div>`;
   }).join(''):'<div class="wmGroupPopupEmpty">해당 날짜의 업무가 없습니다.</div>'}</div></details>`;
   pop.classList.remove('hidden');
   const list=pop.querySelector('.wmGroupPopupList');if(list)list.scrollTop=currentScroll;
@@ -5127,8 +5273,10 @@ function workMemoTaskMarkup(row,date){
   const delivered=twoStage && isPaymentDelivered(row.e,row.e._occurrenceStart||row.e.date);
   const noCheck=(!!row.e?.kind && row.e.kind==='anniversary')||skipped;
   const subtasks=workMemoSubtasksMarkup(row);
+  const mergedLabel=row.e?manualMergeLabel(row.e):'';
+  const mergedBadge=mergedLabel?`<span class="manualMergeWorkBadge">${esc(mergedLabel)} · 함께 처리</span>`:'';
   const moveable=!done&&!skipped&&!!(row.e||row.custom);
-  return `<div class="wmTask ${done?'done':''} ${twoStage?'paymentTwoStage':''} ${delivered?'paymentDelivered':''} ${skipped?'skipped':''} ${subtasks?'wmTaskWithSubtasks':''}" data-wm-task="${esc(row.key)}" data-wm-kind="${kind}" ${twoStage?`style="--payment-calendar-color:${esc(cal(row.e.calId).color)}"`:""} draggable="false" title="같은 업무 박스 안에서 위아래 드래그로 우선순위 변경${moveable?' · 다른 날짜로도 이동 가능':''}">${twoStage?`<span class="wmPaymentTitle">${workMemoStarMarkup(row)}<span class="wmTaskLabel">${esc(row.title)}${label}</span></span>${paymentStageHtml(row.e,row.e._occurrenceStart||row.e.date)}`:`<label><input type="checkbox" data-wm-check="${esc(row.key)}" ${done?'checked':''} ${noCheck?'disabled':''}>${workMemoStarMarkup(row)}<span class="wmTaskLabel">${esc(row.title)}${label}</span>${skipped?'<span class="wmSkippedMark">안 함</span>':''}</label>`}${type&&row.kind!=='daily'&&row.kind!=='payment'?`<small>${esc(type)}</small>`:''}${row.e&&canSkipEvent(row.e)?`<button type="button" class="wmSkipAction ${skipped?'active':''}" data-wm-skip="${esc(row.key)}" aria-label="${skipped?'미완료로 되돌리기':'안 함으로 기록'}" title="${skipped?'미완료로 되돌리기':'안 함으로 기록 · 삭제되지 않음'}">${skipped?'↶':'×'}</button>`:''}<button type="button" class="wmTaskEditBtn" data-wm-edit="${esc(row.key)}" title="수정 · 삭제" aria-label="${esc(row.title)} 수정 또는 삭제">✎</button>${moveable?`<button type="button" class="wmTaskMobileMove" data-wm-direct-date-toggle="${esc(row.key)}" aria-label="다른 날짜로 이동" title="날짜 이동">↗</button><span class="wmTaskDirectDateTools" hidden><input type="date" value="${date}" aria-label="이동할 날짜"><button type="button" data-wm-direct-date-move="${esc(row.key)}">이동</button></span>`:''}${subtasks}</div>`;
+  return `<div class="wmTask ${done?'done':''} ${twoStage?'paymentTwoStage':''} ${delivered?'paymentDelivered':''} ${skipped?'skipped':''} ${subtasks?'wmTaskWithSubtasks':''}" data-wm-task="${esc(row.key)}" data-wm-kind="${kind}" ${twoStage?`style="--payment-calendar-color:${esc(cal(row.e.calId).color)}"`:""} draggable="false" title="같은 업무 박스 안에서 위아래 드래그로 우선순위 변경${moveable?' · 다른 날짜로도 이동 가능':''}">${twoStage?`<span class="wmPaymentTitle">${workMemoStarMarkup(row)}<span class="wmTaskLabel">${esc(row.title)}${label}</span></span>${paymentStageHtml(row.e,row.e._occurrenceStart||row.e.date)}`:`<label><input type="checkbox" data-wm-check="${esc(row.key)}" ${done?'checked':''} ${noCheck?'disabled':''}>${workMemoStarMarkup(row)}<span class="wmTaskLabel ${mergedBadge?'hasMergedMonths':''}">${esc(row.title)}${label}${mergedBadge}</span>${skipped?'<span class="wmSkippedMark">안 함</span>':''}</label>`}${type&&row.kind!=='daily'&&row.kind!=='payment'?`<small>${esc(type)}</small>`:''}${row.e&&canSkipEvent(row.e)?`<button type="button" class="wmSkipAction ${skipped?'active':''}" data-wm-skip="${esc(row.key)}" aria-label="${skipped?'미완료로 되돌리기':'안 함으로 기록'}" title="${skipped?'미완료로 되돌리기':'안 함으로 기록 · 삭제되지 않음'}">${skipped?'↶':'×'}</button>`:''}<button type="button" class="wmTaskEditBtn" data-wm-edit="${esc(row.key)}" title="수정 · 삭제" aria-label="${esc(row.title)} 수정 또는 삭제">✎</button>${moveable?`<button type="button" class="wmTaskMobileMove" data-wm-direct-date-toggle="${esc(row.key)}" aria-label="다른 날짜로 이동" title="날짜 이동">↗</button><span class="wmTaskDirectDateTools" hidden><input type="date" value="${date}" aria-label="이동할 날짜"><button type="button" data-wm-direct-date-move="${esc(row.key)}">이동</button></span>`:''}${subtasks}</div>`;
 }
 function workMemoMissedTasks(date){
   const previous=ds(add(parse(date),-1)),note=workMemoDay(previous);
@@ -6640,7 +6788,10 @@ $('#eventForm').onsubmit=async e=>{
     memoDaily:isAdorableCalendar($('#cal').value) && !$('#memoTaskPlacement').disabled && $('#memoTaskPlacement').value==='daily',
     checklist, checklistDoneByDate, orderByDate:old?.orderByDate||{},
     done:old?.done||false, doneDates:old?.doneDates||[], skipDates:old?.skipDates||[], excludedDates:old?.excludedDates||[], fixedId:old?.fixedId||null,
-    ...(old?.fixedId?{fixedPlacementMonth:manualPlacementMonth(old),fixedAssignedDate:manualOriginalPlacementDate(old)||old.date}:{})
+    ...(old?.fixedId?{fixedPlacementMonth:manualPlacementMonth(old),fixedAssignedDate:manualOriginalPlacementDate(old)||old.date,
+      ...(old?.mergedPlacementSourceIds?.length?{mergedPlacementSourceIds:[...old.mergedPlacementSourceIds],mergedPlacementMonths:[...(old.mergedPlacementMonths||[])]}:{}),
+      ...(old?.mergedIntoId?{mergedIntoId:old.mergedIntoId,mergedFromDate:old.mergedFromDate,mergedAtDate:old.mergedAtDate,mergedBeforeDone:old.mergedBeforeDone,mergedCompletedOn:old.mergedCompletedOn}:{}),
+    }:{})
   };
   if(!obj.title) return;
   if(isRecurringEdit){
@@ -6665,6 +6816,8 @@ $('#eventForm').onsubmit=async e=>{
     return;
   }
   if(id) state.events[state.events.findIndex(x=>x.id===id)]={...old,...obj}; else state.events.push(obj);
+  const savedEvent=state.events.find(x=>x.id===eventId);
+  if(savedEvent?.mergedPlacementSourceIds?.length)setMergedManualCompletion(savedEvent,!!savedEvent.done);
   activeEventOccurrence=null; closeDialog($('#eventDlg')); save();
 };
 $('#sidebarApplySave').onclick=()=>{
@@ -6731,6 +6884,8 @@ $('#importMemoChecklist').onclick=()=>{
 function deleteEventAndUnlink(id,{record=true}={}){
   const removed=state.events.find(x=>x.id===id);
   if(record && removed)trashLog('event',removed,removed.title,removed.date,'일정 전체');
+  // 합쳐진 달의 배정은 삭제하지 않았습니다. 통합 배정 취소 시 원래 날짜로 복귀합니다.
+  if(removed)unmergeManualChildren(removed);
   state.events=state.events.filter(x=>x.id!==id);
   for(const e of state.events){
     if(Array.isArray(e.carryoverHistory)) e.carryoverHistory=e.carryoverHistory.filter(r=>r.childId!==id);
@@ -7027,7 +7182,10 @@ function renderPlacedTaskAssignments(kind,id){
       const isFixed=kind==='fixed';
       const assignmentMonth=isFixed?manualPlacementMonth(e):'';
       const dateInfo=isFixed?` · ${esc(assignmentMonth)} 배치`:'';
-      return `<div class="assignmentRow"><div><b>${esc(e.date)}</b><small>${esc(e.title)} · ${status}${dateInfo}</small>${isFixed?`<label class="assignmentMonthControl">배치 기준월 <input type="month" data-fixed-placement-month="${esc(e.id)}" value="${esc(assignmentMonth)}" title="이월 전 처음 배정한 달을 지정합니다. 변경해도 일정 날짜는 바뀌지 않습니다."></label>`:''}</div><button type="button" data-unassign-source-event="${esc(e.id)}" title="원본 업무는 남기고 이 날짜의 배정만 취소">배정 취소</button></div>`;
+      const mergedInto=e.mergedIntoId?state.events.find(x=>String(x.id)===String(e.mergedIntoId)):null;
+      const actualDate=mergedInto?.date||e.date;
+      const mergedNote=mergedInto?` · ${actualDate}에 합쳐 처리${e.mergedCompletedOn?' · 완료':''}`:'';
+      return `<div class="assignmentRow"><div><b>${esc(actualDate)}</b><small>${esc(e.title)} · ${status}${dateInfo}${esc(mergedNote)}</small>${isFixed?`<label class="assignmentMonthControl">배치 기준월 <input type="month" data-fixed-placement-month="${esc(e.id)}" value="${esc(assignmentMonth)}" title="이월 전 처음 배정한 달을 지정합니다. 변경해도 일정 날짜는 바뀌지 않습니다."></label>`:''}</div>${mergedInto?'<span class="manualMergeArchived">합쳐 처리 이력</span>':`<button type="button" data-unassign-source-event="${esc(e.id)}" title="원본 업무는 남기고 이 날짜의 배정만 취소">배정 취소</button>`}</div>`;
     }).join('')}</div>`:'<small class="hint">날짜에 배정된 업무가 없습니다.</small>'}
     <small class="hint">배정 취소는 해당 날짜의 일정만 제거하고, 원본 업무는 왼쪽 목록에 남겨둡니다.</small>`;
   if(kind==='fixed')box.querySelectorAll('[data-fixed-placement-month]').forEach(input=>input.addEventListener('change',()=>{
@@ -7810,7 +7968,7 @@ function downloadBackup(){
   const now=new Date();
   const payload={
     type:'my-calendar-backup',
-    appVersion:'2.148',
+    appVersion:'2.149',
     exportedAt:now.toISOString(),
     accountEmail:currentUser.email||'',
     state
