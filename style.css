@@ -4859,3 +4859,10 @@ body.wmBoardPointerSorting,body.wmBoardPointerSorting *{user-select:none!importa
 .wmTaskLabel.hasMergedMonths{display:flex;flex-direction:column;align-items:flex-start;gap:2px}
 .wmTaskLabel .manualMergeWorkBadge,.wmPopupTask .manualMergeWorkBadge{display:inline-block;max-width:100%;white-space:normal;overflow-wrap:anywhere;font-size:10px;font-weight:500;line-height:1.3;padding:2px 5px;color:#895e1d;background:#fff1ce;border-radius:4px;text-decoration:none!important}
 .wmTask.done .manualMergeWorkBadge{opacity:.7}
+
+/* v2.150 · 오늘 업무의 월업무 목록에서 지난달 미완료분을 날짜 선택 후 묶어 배치 */
+.wmMonthMergeBtn{flex:0 0 auto!important;padding:3px 6px!important;height:auto!important;min-height:22px!important;font-size:10px!important;font-weight:400!important;white-space:nowrap;background:#fffaf0!important;border:1px solid #e9d6af!important;border-radius:4px!important;color:#8e6432!important;cursor:pointer}
+.wmMonthMergeBtn:hover{background:#fff2d8!important}
+.wmMonthMergeDateRow{display:flex;align-items:center;gap:12px;justify-content:space-between;font-size:13px;font-weight:500;margin:13px 0 8px}
+.wmMonthMergeDateRow input{width:min(220px,65%);max-width:100%;min-width:0;height:36px;padding:5px 8px;border:1px solid #d5dce6;border-radius:5px;background:#fff;color:#303d4c;font:inherit;font-weight:400}
+@media(max-width:760px){.wmMonthMergeBtn{font-size:10px!important}.wmMonthMergeDateRow{flex-wrap:wrap}.wmMonthMergeDateRow input{flex:1 1 180px;width:auto}}
