@@ -1,5 +1,5 @@
-import { createTimetableFeature, defaultTimetable, normalizeTimetable } from './timetable.js?v=2.146';
-import { createEventPhotoManager, normalizeEventPhotos } from './event-photos.js?v=2.146';
+import { createTimetableFeature, defaultTimetable, normalizeTimetable } from './timetable.js?v=2.148';
+import { createEventPhotoManager, normalizeEventPhotos } from './event-photos.js?v=2.148';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
 import {
   getAuth, setPersistence, browserLocalPersistence, onAuthStateChanged,
@@ -94,7 +94,7 @@ function normalizeHeaderGoalColors(raw,goalCount){
 }
 
 const defaultState = () => ({
-  version: '2.146',
+  version: '2.148',
   calendars: [
     {id:'work',name:'아도라블',color:'#bfe8c9',order:1,period:'오전',capacity:5,capacityUnknown:false,capacityByDay:Object.fromEntries([0,1,2,3,4,5,6].map(d=>[d,{hours:d===0||d===6?0:5,unknown:false}])),parentId:''},
     {id:'personal',name:'개인업무',color:'#d9d9d9',order:2,period:'오후',capacity:3,capacityUnknown:false,capacityByDay:Object.fromEntries([0,1,2,3,4,5,6].map(d=>[d,{hours:d===0||d===6?0:3,unknown:false}])),parentId:''},
@@ -159,7 +159,7 @@ async function loadPhotoUrl(path) {
     }
     return photoData;
   }
-  // Preserve compatibility with pre-v2.146 photos already stored in Storage.
+  // Preserve compatibility with pre-v2.148 photos already stored in Storage.
   return getDownloadURL(photoStorageRef(imageStorage, path));
 }
 const eventPhotos = createEventPhotoManager({
@@ -452,7 +452,7 @@ function normalizeState(raw){
     }
   });
   return {
-    version: '2.146',
+    version: '2.148',
     calendars,
     timetable: normalizeTimetable(s.timetable),
     trash: Array.isArray(s.trash) ? s.trash.filter(x=>x && x.id && x.type && x.title && x.deletedAt).slice(0,50).map(x=>({...x})) : [],
@@ -473,6 +473,9 @@ function normalizeState(raw){
       memoDaily:!!e.memoDaily,
       ...(typeof e.memoEnabled==='boolean' ? {memoEnabled:e.memoEnabled} : {}),
       ...( ['off','daily','today','weekly','monthly','extra'].includes(e.memoCategory) ? {memoCategory:e.memoCategory} : {}),
+      fixedPlacementMonth:/^\d{4}-\d{2}$/.test(String(e.fixedPlacementMonth||''))?String(e.fixedPlacementMonth):'',
+      fixedAssignedDate:/^\d{4}-\d{2}-\d{2}$/.test(String(e.fixedAssignedDate||''))?String(e.fixedAssignedDate):'',
+      fixedOriginId:String(e.fixedOriginId||''),
       memoOriginalDate:String(e.memoOriginalDate||''),
       memoOriginalCategory:['daily','weekly','monthly','payment','extra'].includes(e.memoOriginalCategory)?e.memoOriginalCategory:'',
       memoFromDaily:!!e.memoFromDaily,
@@ -2092,9 +2095,57 @@ function occurrenceSortKey(e){
   if(inMonth.length) return inMonth[0];
   return nextOccurrenceFor(e,startKey,740) || '9999-12-31';
 }
+// v2.148: 날짜 지정 배치의 기준 월은 업무가 *처음 배정된 월*입니다.
+// 이월/날짜 이동 후 e.date는 달라질 수 있으므로 월간 진행 상황 판정에 사용하지 않습니다.
+function manualOriginalPlacementDate(e){
+  if(!e)return '';
+  const validDate=v=>/^\d{4}-\d{2}-\d{2}$/.test(String(v||''));
+  if(validDate(e.fixedAssignedDate))return e.fixedAssignedDate;
+  if(validDate(e.memoOriginalDate))return e.memoOriginalDate;
+  // 기존 v2.146 이전의 업무 이동 이력도 가능한 범위에서 복원합니다.
+  if(e.id){
+    const sources=[];
+    for(const [date,note] of Object.entries(state.workMemos||{})){
+      if(!validDate(date))continue;
+      if((note?.movedOut||[]).some(x=>String(x.eventId||'')===String(e.id)||String(x.key||'').startsWith(`ev|${e.id}|`)))sources.push(date);
+    }
+    if(sources.length)return sources.sort()[0];
+  }
+  if(validDate(e.carryoverFromDate))return e.carryoverFromDate;
+  return validDate(e.date)?e.date:'';
+}
+function manualPlacementMonth(e){
+  if(/^\d{4}-\d{2}$/.test(String(e?.fixedPlacementMonth||'')))return e.fixedPlacementMonth;
+  const origin=manualOriginalPlacementDate(e);
+  return origin?origin.slice(0,7):'';
+}
+function manualPlacementSourceId(e){
+  if(e?.fixedId)return String(e.fixedId);
+  if(e?.fixedOriginId)return String(e.fixedOriginId);
+  // 과거 이월 항목에서는 원본 일정에서 배치 원본을 찾습니다.
+  const parentId=e?.carryoverParentId||e?.carryoverRootId;
+  if(parentId){
+    const parent=state.events.find(x=>String(x.id)===String(parentId));
+    return String(parent?.fixedId||parent?.fixedOriginId||'');
+  }
+  return '';
+}
+function manualPlacementEvents(id){
+  return state.events.filter(e=>manualPlacementSourceId(e)===String(id)&&typeof e.date==='string');
+}
+function manualPreviousPlacementNotice(id,month){
+  const past=manualPlacementEvents(id).filter(e=>manualPlacementMonth(e)<month && e.date.startsWith(month));
+  if(!past.length)return '';
+  return past.sort((a,b)=>String(a.date).localeCompare(String(b.date))).map(e=>{
+    const origin=manualPlacementMonth(e);
+    const done=isDone(e),skip=isSkipped(e);
+    const status=skip?'안 함':done?'완료':'미완료';
+    return `<span class="manualPreviousAssignment" title="${esc(`${origin}에 배정한 업무 · 현재 ${e.date} · ${status}`)}">지난달 배치건 (${esc(origin.slice(5))}월 → ${esc(e.date.slice(5).replace('-','/'))} · ${status})</span>`;
+  }).join('');
+}
 function manualPlacementSortKey(x){
   const month=`${cursor.getFullYear()}-${pad(cursor.getMonth()+1)}`;
-  const dates=state.events.filter(e=>e.fixedId===x.id && (e.date||'').startsWith(month)).map(e=>e.date).filter(Boolean).sort();
+  const dates=manualPlacementEvents(x.id).filter(e=>manualPlacementMonth(e)===month).map(e=>e.date).filter(Boolean).sort();
   return dates[0] || '9999-12-31';
 }
 // v2.58: 일정 한 회차를 다른 날짜로 옮기면 기존 회차가 excludedDates에
@@ -2134,14 +2185,15 @@ function recurringMonthProgress(e){
   if(done===total) return {total,done,label:`✓ 이번 달 완료 ${done}/${total}${skippedLabel}`,complete:true};
   return {total,done,label:`이번 달 ${done}/${total} 완료${skippedLabel}`,complete:false};
 }
-function manualMonthProgress(placed){
-  if(!placed.length) return {label:'이번 달 미배치',complete:false};
+function manualMonthProgress(placed,month=''){
+  const period=/^\d{4}-\d{2}$/.test(month)?`${Number(month.slice(5))}월`:'이번 달';
+  if(!placed.length) return {label:`${period} 미배치`,complete:false};
   const active=placed.filter(e=>!isSkipped(e));
   const done=active.filter(e=>isDone(e)).length, skipped=placed.length-active.length;
-  if(!active.length) return {label:`이번 달 안 함 ${skipped}건`,complete:false};
+  if(!active.length) return {label:`${period} 안 함 ${skipped}건`,complete:false};
   const suffix=skipped?` · 안 함 ${skipped}`:'';
-  if(done===active.length) return {label:`✓ 이번 달 완료${active.length>1?` ${done}/${active.length}`:''}${suffix}`,complete:true};
-  return {label:active.length>1?`이번 달 ${done}/${active.length} 완료${suffix}`:`이번 달 미완료${suffix}`,complete:false};
+  if(done===active.length) return {label:`✓ ${period} 완료${active.length>1?` ${done}/${active.length}`:''}${suffix}`,complete:true};
+  return {label:active.length>1?`${period} ${done}/${active.length} 완료${suffix}`:`${period} 미완료${suffix}`,complete:false};
 }
 
 // v2.77: restore last archive collapse choice even when an older Firebase snapshot arrives.
@@ -2349,9 +2401,10 @@ function renderFixed(){
 
   const manualRows=groupedCalendarHtml('manual',manual,x=>{
     const c=cal(x.calId);
-    const placed=state.events
-      .filter(e=>e.fixedId===x.id && (e.date||'').startsWith(month))
+    const placed=manualPlacementEvents(x.id)
+      .filter(e=>manualPlacementMonth(e)===month)
       .sort((a,b)=>String(a.date).localeCompare(String(b.date)));
+    const pastNotice=manualPreviousPlacementNotice(x.id,month);
     const used=placed.length>0;
     let placedLabel='';
     if(used){
@@ -2361,9 +2414,9 @@ function renderFixed(){
       if(placed.length>1) placedLabel+=` 외 ${placed.length-1}건`;
     }
     const usedText=used?` · 배치완료 ${placedLabel}`:'';
-    const progress=manualMonthProgress(placed);
+    const progress=manualMonthProgress(placed,month);
     const tip=used?`배치완료: ${placedLabel}에 배치됨 · ${progress.label}. 달력에서 해당 배치 일정을 삭제하면 다시 활성화됩니다.`:'원하는 날짜로 드래그하세요.';
-    return `<div class="fixed manualFixed ${used?'used disabledFixed':''} ${progress.complete?'monthComplete':'monthPending'}" draggable="${used?'false':'true'}" aria-disabled="${used?'true':'false'}" data-used="${used?'1':'0'}" data-fid="${esc(x.id)}" style="border-left-color:${esc(c.color)}" title="${esc(tip)}"><b>${used?'✓ 배치완료 · ':''}${x.important?'★ ':''}${esc(x.name)}</b><small>${esc(durationLabel(x))}${x.checklist?.length?` · 체크 ${x.checklist.length}개`:''}${esc(usedText)}</small><span class="monthProgress ${progress.complete?'complete':''}">${esc(progress.label)}</span></div>`;
+    return `<div class="fixed manualFixed ${used?'used disabledFixed':''} ${progress.complete?'monthComplete':'monthPending'}" draggable="${used?'false':'true'}" aria-disabled="${used?'true':'false'}" data-used="${used?'1':'0'}" data-fid="${esc(x.id)}" style="border-left-color:${esc(c.color)}" title="${esc(tip)}"><b>${used?'✓ 배치완료 · ':''}${x.important?'★ ':''}${esc(x.name)}</b><small>${esc(durationLabel(x))}${x.checklist?.length?` · 체크 ${x.checklist.length}개`:''}${esc(usedText)}</small><span class="monthProgress ${progress.complete?'complete':''}">${esc(progress.label)}</span>${pastNotice}</div>`;
   },'날짜 지정 업무를 등록하세요.');
 
   $('#fixedList').innerHTML=`
@@ -2385,6 +2438,10 @@ function renderFixed(){
     x.querySelector('.recurringEditBtn')?.addEventListener('click',ev=>{ev.stopPropagation();openEvent(null,x.dataset.eid,{seriesFromSidebar:true});});
   });
   $$('.manualFixed').forEach(x=>{
+    // 클릭/키보드로 세부내용을 볼 수 있고, 드래그는 기존대로 유지합니다.
+    x.tabIndex=0;
+    x.setAttribute('role','button');
+    x.setAttribute('aria-label',`${state.fixed.find(f=>f.id===x.dataset.fid)?.name||'업무'} 상세 및 날짜 배정 관리`);
     if(x.dataset.used!=='1'){
       x.ondragstart=e=>{
         activeDrag={type:'fixed',id:x.dataset.fid};
@@ -2393,9 +2450,11 @@ function renderFixed(){
         try{ e.dataTransfer.setData('application/x-calendar-fixed',x.dataset.fid); }catch(_e){}
         e.dataTransfer.setData('text/plain',`calendar-fixed:${x.dataset.fid}`);
       };
-      x.ondragend=()=>{ activeDrag=null; x.classList.remove('dragging'); $$('.dropReady').forEach(el=>el.classList.remove('dropReady')); };
+      x.ondragend=()=>{ activeDrag=null; x.dataset.dragUntil=String(Date.now()+450); x.classList.remove('dragging'); $$('.dropReady').forEach(el=>el.classList.remove('dropReady')); };
     }
-    x.ondblclick=()=>openFixed(x.dataset.fid);
+    const open=()=>{if(Date.now()<Number(x.dataset.dragUntil||0))return;openFixed(x.dataset.fid);};
+    x.addEventListener('click',open);
+    x.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();open();}});
   });
   $('#fixedList').querySelectorAll('[data-manual-preview-cal]').forEach(btn=>{
     btn.addEventListener('click',ev=>{
@@ -2440,13 +2499,18 @@ function renderFlexible(){
   box.classList.toggle('collapsed',collapsed);
   const toggle=$('#toggleFlexible'); if(toggle){ toggle.textContent=collapsed?'▸':'▾'; toggle.title=collapsed?'시간날때 업무 펴기':'시간날때 업무 접기'; }
   $$('.flexibleFixed').forEach(x=>{
+    x.tabIndex=0;
+    x.setAttribute('role','button');
+    x.setAttribute('aria-label',`${(state.flexible||[]).find(f=>f.id===x.dataset.flexid)?.name||'업무'} 상세 및 날짜 배정 관리`);
     x.ondragstart=e=>{
       activeDrag={type:'flexible',id:x.dataset.flexid}; x.classList.add('dragging'); e.dataTransfer.effectAllowed='copy';
       try{e.dataTransfer.setData('application/x-calendar-flexible',x.dataset.flexid)}catch(_e){}
       e.dataTransfer.setData('text/plain',`calendar-flexible:${x.dataset.flexid}`);
     };
-    x.ondragend=()=>{ activeDrag=null; x.classList.remove('dragging'); $$('.dropReady').forEach(el=>el.classList.remove('dropReady')); };
-    x.ondblclick=()=>openFlexible(x.dataset.flexid);
+    x.ondragend=()=>{ activeDrag=null; x.dataset.dragUntil=String(Date.now()+450); x.classList.remove('dragging'); $$('.dropReady').forEach(el=>el.classList.remove('dropReady')); };
+    const open=()=>{if(Date.now()<Number(x.dataset.dragUntil||0))return;openFlexible(x.dataset.flexid);};
+    x.addEventListener('click',open);
+    x.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();open();}});
   });
   bindSidebarCalendarGroupToggles(box);
 }
@@ -3308,7 +3372,7 @@ function bindItems(){
       if(payload.type==='fixed'){
         const f=state.fixed.find(z=>z.id===payload.id);
         if(f){
-          state.events.push({id:uid(),title:f.name,calId:f.calId,date:x.dataset.dropdate,endDate:x.dataset.dropdate,allDay:true,start:'',end:'',hours:f.hours,noDuration:!!f.noDuration,kind:'event',place:'',repeat:'none',repeatRule:null,memo:f.memo||'',fixedId:f.id,important:!!f.important,done:false,doneDates:[],checklist:structuredClone(f.checklist||[]),checklistDoneByDate:{},orderByDate:{}});
+          state.events.push({id:uid(),title:f.name,calId:f.calId,date:x.dataset.dropdate,endDate:x.dataset.dropdate,allDay:true,start:'',end:'',hours:f.hours,noDuration:!!f.noDuration,kind:'event',place:'',repeat:'none',repeatRule:null,memo:f.memo||'',fixedId:f.id,fixedPlacementMonth:x.dataset.dropdate.slice(0,7),fixedAssignedDate:x.dataset.dropdate,important:!!f.important,done:false,doneDates:[],checklist:structuredClone(f.checklist||[]),checklistDoneByDate:{},orderByDate:{}});
           save();
         }
         return;
@@ -3520,7 +3584,9 @@ function moveEventToDate(id,newDate,occurrence='',sourceDay=''){
   if(sourceDay && sourceDay===newDate) return;
   const span=Math.max(0,diffDays(e.date,e.endDate||e.date));
   if((e.repeat||'none')==='none'){
-    const oldDate=e.date; e.date=newDate; e.endDate=ds(add(parse(newDate),span));
+    const oldDate=e.date;
+    if(e.fixedId){ e.fixedPlacementMonth=manualPlacementMonth(e); e.fixedAssignedDate=manualOriginalPlacementDate(e)||oldDate; }
+    e.date=newDate; e.endDate=ds(add(parse(newDate),span));
     if(e.orderByDate){ delete e.orderByDate[oldDate]; delete e.orderByDate[newDate]; }
     if(e.checklistDoneByDate?.[oldDate]){ e.checklistDoneByDate[newDate]=e.checklistDoneByDate[oldDate]; delete e.checklistDoneByDate[oldDate]; }
     if((e.skipDates||[]).includes(oldDate)){clearSkipped(e,oldDate);e.skipDates.push(newDate);}
@@ -5235,6 +5301,7 @@ function workMemoMoveRow(row,dest){
     }else{
       const span=Math.max(0,diffDays(e.date,e.endDate||e.date));
       const old=e.date;
+      if(e.fixedId){e.fixedPlacementMonth=manualPlacementMonth(e);e.fixedAssignedDate=manualOriginalPlacementDate(e)||old;}
       e.date=dest;e.endDate=ds(add(parse(dest),span));
       e.memoOriginalDate=origin;
       e.memoOriginalCategory=sourceGroup;
@@ -6202,6 +6269,7 @@ function openEvent(date,id,options={}){
   if($('#availabilityTarget') && [...$('#availabilityTarget').options].some(o=>o.value===preferredAvailabilityTarget)) $('#availabilityTarget').value=preferredAvailabilityTarget;
   $('#repeat').disabled=false;
   $('#deleteEvent').style.visibility=e?'visible':'hidden'; $('#copyEvent').style.visibility=e?'visible':'hidden';
+  $('#unassignEvent')?.classList.toggle('hidden',!e || !isPlacedTaskEvent(e));
   const occurrenceView=e?{...e,_occurrenceStart:activeEventOccurrence}:null;
   const doneWrap=$('#eventDoneWrap'), doneInput=$('#eventDone'), doneText=$('#eventDoneText');
   if(doneWrap){
@@ -6571,7 +6639,8 @@ $('#eventForm').onsubmit=async e=>{
     memoEnabled:isAdorableCalendar($('#cal').value) ? ($('#memoTaskPlacement').disabled ? old?.memoEnabled!==false : $('#memoTaskPlacement').value!=='off') : old?.memoEnabled,
     memoDaily:isAdorableCalendar($('#cal').value) && !$('#memoTaskPlacement').disabled && $('#memoTaskPlacement').value==='daily',
     checklist, checklistDoneByDate, orderByDate:old?.orderByDate||{},
-    done:old?.done||false, doneDates:old?.doneDates||[], skipDates:old?.skipDates||[], excludedDates:old?.excludedDates||[], fixedId:old?.fixedId||null
+    done:old?.done||false, doneDates:old?.doneDates||[], skipDates:old?.skipDates||[], excludedDates:old?.excludedDates||[], fixedId:old?.fixedId||null,
+    ...(old?.fixedId?{fixedPlacementMonth:manualPlacementMonth(old),fixedAssignedDate:manualOriginalPlacementDate(old)||old.date}:{})
   };
   if(!obj.title) return;
   if(isRecurringEdit){
@@ -6736,6 +6805,9 @@ $('#carryForm').onsubmit=e=>{
   const child={
     ...structuredClone(src), id:childId, date:toDate, endDate:toDate, repeat:'none', repeatRule:null,
     hours:remaining, noDuration:skipDuration, done:false, doneDates:[], checklistDoneByDate:carriedChecklistDone.length?{[toDate]:carriedChecklistDone}:{}, orderByDate:{}, fixedId:null,
+    fixedOriginId:src.fixedOriginId||src.fixedId||'',
+    fixedPlacementMonth:(src.fixedId||src.fixedOriginId)?manualPlacementMonth(src):'',
+    fixedAssignedDate:(src.fixedId||src.fixedOriginId)?manualOriginalPlacementDate(src):'',
     carryoverCount:nextCount, carryoverFromDate:fromDate,
     carryoverRootId:src.carryoverRootId||src.id, carryoverParentId:src.id, carryoverHistory:[]
   };
@@ -6909,11 +6981,80 @@ $('#deleteCal').onclick=()=>{
   }
 };
 
+// v2.148: 날짜에 드래그해 배정한 업무는 원본(state.fixed / state.flexible)과
+// 날짜별 일정(state.events)을 별도로 보관합니다. 배정 취소는 원본을 삭제하지 않습니다.
+function isPlacedTaskEvent(e){
+  return !!e && (e.repeat||'none')==='none' && !!(manualPlacementSourceId(e)||e.flexibleId);
+}
+function placedTasksForSource(kind,id){
+  if(!id || !['fixed','flexible'].includes(kind))return [];
+  return state.events.filter(e=>isPlacedTaskEvent(e)&&String(kind==='fixed'?manualPlacementSourceId(e):e.flexibleId||'')===String(id))
+    .sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')) || String(a.id).localeCompare(String(b.id)));
+}
+function cancelPlacedTaskAssignment(eventId){
+  const ev=state.events.find(e=>String(e.id)===String(eventId));
+  if(!isPlacedTaskEvent(ev)){
+    alert('이 일정은 드래그해서 배정한 업무가 아니거나 이미 배정이 취소되었어요.');
+    return false;
+  }
+  const sourceKind=manualPlacementSourceId(ev)?'fixed':'flexible', sourceId=manualPlacementSourceId(ev)||ev.flexibleId;
+  const source=(sourceKind==='fixed'?state.fixed:state.flexible||[]).find(x=>String(x.id)===String(sourceId));
+  const done=isDone({...ev,_occurrenceStart:ev.date});
+  const progress=(ev.checklistDoneByDate&&Object.values(ev.checklistDoneByDate).some(a=>Array.isArray(a)&&a.length))||done;
+  const promptText=`${ev.date}에 배정한 ‘${ev.title}’ 업무를 취소할까요?\n\n${source?'왼쪽의 원본 업무는 그대로 유지됩니다.':'원본 업무가 이미 삭제되어 날짜 배정만 제거됩니다.'}${progress?'\n주의: 이 날짜에 체크한 완료·체크리스트 기록도 함께 제거됩니다.':''}`;
+  if(!confirm(promptText))return false;
+  // 최근 삭제 내역에서 복구할 수 있도록 배정 일정 사본만 기록합니다.
+  trashLog('event',ev,ev.title,ev.date,'날짜 배정 취소 · 업무 원본 유지');
+  deleteEventAndUnlink(ev.id,{record:false});
+  // 해당 일정에 관한 이전 날짜의 업무 이동 참조도 정리합니다.
+  for(const note of Object.values(state.workMemos||{})){
+    if(!note||typeof note!=='object')continue;
+    if(Array.isArray(note.imports)) note.imports=note.imports.filter(x=>!String(x?.key||'').startsWith(`ev|${ev.id}|`));
+    if(Array.isArray(note.movedOut)) note.movedOut=note.movedOut.filter(x=>String(x?.eventId||'')!==String(ev.id));
+  }
+  save();
+  return true;
+}
+function renderPlacedTaskAssignments(kind,id){
+  const box=$(kind==='fixed'?'#fixedAssignments':'#flexibleAssignments');
+  if(!box)return;
+  const placed=placedTasksForSource(kind,id);
+  box.hidden=!id;
+  if(!id){box.innerHTML='';return;}
+  box.innerHTML=`<div class="assignmentPanelTitle">배정된 날짜 <b>${placed.length}건</b></div>
+    ${placed.length?`<div class="assignmentRows">${placed.map(e=>{
+      const status=isDone({...e,_occurrenceStart:e.date})?'완료':isSkipped({...e,_occurrenceStart:e.date})?'안 함':'미완료';
+      const isFixed=kind==='fixed';
+      const assignmentMonth=isFixed?manualPlacementMonth(e):'';
+      const dateInfo=isFixed?` · ${esc(assignmentMonth)} 배치`:'';
+      return `<div class="assignmentRow"><div><b>${esc(e.date)}</b><small>${esc(e.title)} · ${status}${dateInfo}</small>${isFixed?`<label class="assignmentMonthControl">배치 기준월 <input type="month" data-fixed-placement-month="${esc(e.id)}" value="${esc(assignmentMonth)}" title="이월 전 처음 배정한 달을 지정합니다. 변경해도 일정 날짜는 바뀌지 않습니다."></label>`:''}</div><button type="button" data-unassign-source-event="${esc(e.id)}" title="원본 업무는 남기고 이 날짜의 배정만 취소">배정 취소</button></div>`;
+    }).join('')}</div>`:'<small class="hint">날짜에 배정된 업무가 없습니다.</small>'}
+    <small class="hint">배정 취소는 해당 날짜의 일정만 제거하고, 원본 업무는 왼쪽 목록에 남겨둡니다.</small>`;
+  if(kind==='fixed')box.querySelectorAll('[data-fixed-placement-month]').forEach(input=>input.addEventListener('change',()=>{
+    const e=state.events.find(x=>String(x.id)===String(input.dataset.fixedPlacementMonth));
+    if(!e||!/^(?:19|20)\d{2}-(?:0[1-9]|1[0-2])$/.test(input.value))return;
+    e.fixedPlacementMonth=input.value;
+    save();
+    renderPlacedTaskAssignments(kind,id);
+  }));
+  box.querySelectorAll('[data-unassign-source-event]').forEach(btn=>btn.onclick=()=>{
+    if(cancelPlacedTaskAssignment(btn.dataset.unassignSourceEvent))renderPlacedTaskAssignments(kind,id);
+  });
+}
+$('#unassignEvent').onclick=()=>{
+  const id=$('#eid').value;
+  if(!id)return;
+  if(cancelPlacedTaskAssignment(id)){
+    activeEventOccurrence=null;
+    closeDialog($('#eventDlg'));
+  }
+};
+
 function openFixed(id){
   const f=state.fixed.find(x=>x.id===id);
   $('#fixedTitle').textContent=f?'날짜 지정 배치 업무 수정':'날짜 지정 배치 업무 추가';
   $('#fid').value=f?.id||''; $('#fname').value=f?.name||''; $('#fimportant').checked=!!f?.important; $('#fcal').value=f?.calId||cals()[0]?.id||'';
-  setDurationInputs(f?.hours??1,'f'); $('#fnoDuration').checked=!!f?.noDuration; updateDurationUI('f'); $('#fmemo').value=f?.memo||''; $('#fchecklistText').value=(f?.checklist||[]).map(x=>x.text).join('\n'); $('#deleteFixed').style.visibility=f?'visible':'hidden'; openDialog($('#fixedDlg'));
+  setDurationInputs(f?.hours??1,'f'); $('#fnoDuration').checked=!!f?.noDuration; updateDurationUI('f'); $('#fmemo').value=f?.memo||''; $('#fchecklistText').value=(f?.checklist||[]).map(x=>x.text).join('\n');   $('#deleteFixed').style.visibility=f?'visible':'hidden'; renderPlacedTaskAssignments('fixed',f?.id||''); openDialog($('#fixedDlg'));
 }
 $('#fixedForm').onsubmit=e=>{
   e.preventDefault(); const id=$('#fid').value, old=state.fixed.find(x=>x.id===id), obj={id:id||uid(),name:$('#fname').value.trim(),important:$('#fimportant').checked,calId:$('#fcal').value,hours:getDurationInputs('f'),noDuration:$('#fnoDuration').checked,memo:$('#fmemo').value,checklist:checklistFromText($('#fchecklistText').value,old?.checklist||[])};
@@ -6928,7 +7069,7 @@ function openFlexible(id){
   $('#flexibleTitle').textContent=f?'시간날때 업무 수정':'시간날때 업무 추가';
   $('#flexid').value=f?.id||''; $('#flexname').value=f?.name||''; $('#fleximportant').checked=!!f?.important; $('#flexcal').value=f?.calId||cals()[0]?.id||'';
   setDurationInputs(f?.hours??1,'flex'); $('#flexnoDuration').checked=!!f?.noDuration; updateDurationUI('flex'); $('#flexmemo').value=f?.memo||''; $('#flexchecklistText').value=(f?.checklist||[]).map(x=>x.text).join('\n');
-  $('#deleteFlexible').style.visibility=f?'visible':'hidden'; openDialog($('#flexibleDlg'));
+    $('#deleteFlexible').style.visibility=f?'visible':'hidden'; renderPlacedTaskAssignments('flexible',f?.id||''); openDialog($('#flexibleDlg'));
 }
 $('#flexibleForm').onsubmit=e=>{
   e.preventDefault(); const id=$('#flexid').value;
@@ -7669,7 +7810,7 @@ function downloadBackup(){
   const now=new Date();
   const payload={
     type:'my-calendar-backup',
-    appVersion:'2.146',
+    appVersion:'2.148',
     exportedAt:now.toISOString(),
     accountEmail:currentUser.email||'',
     state

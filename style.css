@@ -4819,3 +4819,25 @@ body.wmBoardPointerSorting,body.wmBoardPointerSorting *{user-select:none!importa
 .eventPhotoRecoveryButtons button[hidden]{display:none!important}
 #eventPhotoUploadCancel{border-color:#dea7a1;color:#aa352c;background:#fff6f5}
 #eventPhotoSaveWithout{border-color:#b9c7d9;color:#365e92;background:#f6f9fe}
+
+/* v2.147 · 드래그 배정 업무 상세 보기 / 날짜별 배정 취소 */
+.fixed[role="button"]{outline-offset:2px}
+.fixed[role="button"]:focus-visible{outline:2px solid #6b64d9}
+.assignmentPanel{border:1px solid #e2e6ee;border-radius:6px;background:#fbfcfe;padding:10px;display:grid;gap:8px}
+.assignmentPanel[hidden]{display:none!important}
+.assignmentPanelTitle{font-size:12px;color:#3e4858;display:flex;align-items:center;justify-content:space-between}
+.assignmentPanelTitle b{font-weight:500;color:#586375}
+.assignmentRows{display:grid;gap:5px;max-height:180px;overflow:auto}
+.assignmentRow{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px;border:1px solid #edf0f3;border-radius:5px;background:#fff;min-width:0}
+.assignmentRow>div{min-width:0;display:grid;gap:2px}
+.assignmentRow b{font-size:11px;font-weight:500}
+.assignmentRow small{font-size:10px;color:#7a8391;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.assignmentRow button{padding:5px 8px;font-size:11px;flex-shrink:0;color:#516281;border-color:#dce2eb}
+#unassignEvent{color:#516281;border-color:#dce2eb}
+@media(max-width:760px){.assignmentRow button{min-height:34px}#eventForm menu{flex-wrap:wrap}}
+
+/* v2.148 · 지난달 배치건 표시. 이번 달 신규 배치 가능 여부와 별개로 노출 */
+.manualPreviousAssignment{display:block;margin-top:4px;color:#926d38;font-size:10px;font-weight:400;line-height:1.35;white-space:normal}
+
+.assignmentMonthControl{display:flex;align-items:center;gap:5px;color:#8a94a3;font-size:10px;font-weight:400;margin-top:3px}
+.assignmentMonthControl input{font:inherit;font-size:10px;padding:2px 4px;max-width:105px;min-width:0;height:25px;background:white;color:#44536a}
