@@ -4866,3 +4866,19 @@ body.wmBoardPointerSorting,body.wmBoardPointerSorting *{user-select:none!importa
 .wmMonthMergeDateRow{display:flex;align-items:center;gap:12px;justify-content:space-between;font-size:13px;font-weight:500;margin:13px 0 8px}
 .wmMonthMergeDateRow input{width:min(220px,65%);max-width:100%;min-width:0;height:36px;padding:5px 8px;border:1px solid #d5dce6;border-radius:5px;background:#fff;color:#303d4c;font:inherit;font-weight:400}
 @media(max-width:760px){.wmMonthMergeBtn{font-size:10px!important}.wmMonthMergeDateRow{flex-wrap:wrap}.wmMonthMergeDateRow input{flex:1 1 180px;width:auto}}
+
+/* v2.151 · 월별 날짜 지정 배치 재배치 창: 한눈에 보이는 두 가지 선택 */
+.wmMonthMergeLabel{margin:0 0 6px!important;color:#303947;font-size:13px!important}
+.wmMonthMergePrevious{margin:0 0 12px!important;color:#64748b;font-size:12px!important}
+.wmMonthMergeCurrentInfo{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;border:1px solid #e7ebf0;border-radius:7px;background:#f8fafc;padding:11px 12px;margin:10px 0;font-size:12px;color:#536170}
+.wmMonthMergeCurrentInfo strong{color:#374151;font-size:12px;font-weight:500;text-align:right}
+.wmMonthMergeSelector{display:flex;align-items:center;gap:10px;justify-content:space-between;font-size:12px;margin:7px 0 10px}
+.wmMonthMergeSelector[hidden]{display:none!important}
+.wmMonthMergeSelector select{min-width:0;max-width:65%;padding:5px 7px;font:inherit}
+.wmMonthMergeModes{border:0;margin:14px 0 5px;padding:0;display:grid;gap:8px}
+.wmMonthMergeModes legend{font-size:12px;color:#687586;margin:0 0 8px}
+.wmMonthMergeModes label{display:flex;align-items:center;gap:9px;border:1px solid #e1e5ed;border-radius:7px;padding:10px 12px;background:white;font-size:13px;font-weight:400;cursor:pointer}
+.wmMonthMergeModes label:has(input:checked){border-color:#8d88e7;background:#f7f6ff}
+.wmMonthMergeModes input{width:16px!important;min-width:16px!important;max-width:16px!important;height:16px!important;margin:0!important;accent-color:#675cec;flex:none!important}
+.wmMonthMergeModes + .manualMergeHint{margin:7px 0 15px!important;font-size:11px!important;line-height:1.5;min-height:16px}
+@media(max-width:760px){.wmMonthMergeCurrentInfo{flex-wrap:wrap}.wmMonthMergeDateRow{align-items:flex-start}}
