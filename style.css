@@ -4882,3 +4882,81 @@ body.wmBoardPointerSorting,body.wmBoardPointerSorting *{user-select:none!importa
 .wmMonthMergeModes input{width:16px!important;min-width:16px!important;max-width:16px!important;height:16px!important;margin:0!important;accent-color:#675cec;flex:none!important}
 .wmMonthMergeModes + .manualMergeHint{margin:7px 0 15px!important;font-size:11px!important;line-height:1.5;min-height:16px}
 @media(max-width:760px){.wmMonthMergeCurrentInfo{flex-wrap:wrap}.wmMonthMergeDateRow{align-items:flex-start}}
+
+
+/* v2.152 — compact event rows in calendar week/month views only.
+   Keep the existing font, individual calendar colors and borders.
+   Reduce only vertical padding and excess gaps; leave editing, work boards,
+   day details, and multi-line metadata unaffected. */
+#main.week .dayBody .item,
+#main.month .cell .item,
+#main .scheduleLaneCell .item {
+  min-height:18px!important;
+  padding-top:0!important;
+  padding-bottom:0!important;
+  margin-top:0!important;
+  margin-bottom:1px!important;
+}
+#main.week .dayBody .itemRow,
+#main.month .cell .itemRow,
+#main .scheduleLaneCell .itemRow {
+  min-height:16px!important;
+}
+#main.week .dayBody .itemTitle,
+#main.month .cell .itemTitle,
+#main .scheduleLaneCell .itemTitle {
+  line-height:16px!important;
+}
+/* The compact multiweek view already has fixed heights; change only the
+   inter-item gap so the existing 2/3/4-week responsive layout stays intact. */
+#main.multiCompactView .multiCompactEvents .item {
+  margin-top:0!important;
+  margin-bottom:1px!important;
+}
+@media(max-width:760px) {
+  #main.week .dayBody .item,
+  #main.month .cell .item,
+  #main .scheduleLaneCell .item {
+    min-height:16px!important;
+    padding-top:0!important;
+    padding-bottom:0!important;
+    margin-top:0!important;
+    margin-bottom:1px!important;
+  }
+  #main.week .dayBody .itemRow,
+  #main.month .cell .itemRow,
+  #main .scheduleLaneCell .itemRow { min-height:14px!important; }
+  #main.week .dayBody .itemTitle,
+  #main.month .cell .itemTitle,
+  #main .scheduleLaneCell .itemTitle { line-height:14px!important; }
+}
+
+
+/* v2.153 — compact rows in the full-screen work board only.
+   Keep Malgun Gothic, font sizes, calendar colors, payment-stage styles and
+   all interactions (checkboxes, edit, drag-to-sort and drag-to-date) intact. */
+.wmPanel .wmDayCard .wmSection { margin-top:4px; margin-bottom:4px; }
+.wmPanel .wmDayCard .wmSectionTitle { padding:3px 7px; }
+.wmPanel .wmDayCard .wmTask {
+  padding:1px 6px;
+  gap:4px;
+  line-height:1.3;
+}
+.wmPanel .wmDayCard .wmTask label { gap:5px; }
+.wmPanel .wmDayCard .wmTaskEditBtn {
+  height:20px!important; min-height:20px!important;
+  width:20px!important; min-width:20px!important;
+}
+.wmPanel .wmDayCard .wmTask .wmSkipAction {
+  height:22px!important; min-height:22px!important;
+  width:22px!important; min-width:22px!important; flex-basis:22px!important;
+}
+.wmPanel .wmDayCard .wmEmpty { padding:4px 7px; }
+.wmPanel .wmDayCard .wmSubtaskList { padding-top:3px; padding-bottom:2px; margin-top:1px; }
+.wmPanel .wmDayCard .wmSubtaskList label.wmSubtask { padding:1px 0!important; }
+/* Keep touch targets a little larger on phones, without the excess outer gap. */
+@media (max-width:760px) {
+  .wmPanel .wmDayCard .wmTask { padding:1px 5px; gap:4px; }
+  .wmPanel .wmDayCard .wmTaskEditBtn { height:26px!important; min-height:26px!important; width:26px!important; min-width:26px!important; }
+  .wmPanel .wmDayCard .wmTask .wmSkipAction { height:26px!important; min-height:26px!important; width:26px!important; min-width:26px!important; flex-basis:26px!important; }
+}
