@@ -4967,3 +4967,7 @@ body.wmBoardPointerSorting,body.wmBoardPointerSorting *{user-select:none!importa
 #workMorningWrap .workMorningCheck{display:flex;align-items:center;gap:5px;flex-direction:row}
 #workMorningWrap .workMorningCheck input{width:auto;margin:0}
 #workMorningTimeLabel.hidden{display:none!important}
+
+/* v2.156 · same-day work-board section drop target (including collapsed headers). */
+.wmPanel .wmDayCard .wmSection.wmGroupDropTarget{outline:2px solid #7063e9;outline-offset:-2px;box-shadow:0 0 0 2px #d9d6fa;}
+.wmPanel .wmSection.wmGroupDropTarget>.wmSectionTitle{background:#eeecff!important;color:#5146a4!important;}

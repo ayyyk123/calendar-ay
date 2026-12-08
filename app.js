@@ -1,5 +1,5 @@
-import { createTimetableFeature, defaultTimetable, normalizeTimetable } from './timetable.js?v=2.155';
-import { createEventPhotoManager, normalizeEventPhotos } from './event-photos.js?v=2.155';
+import { createTimetableFeature, defaultTimetable, normalizeTimetable } from './timetable.js?v=2.156';
+import { createEventPhotoManager, normalizeEventPhotos } from './event-photos.js?v=2.156';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
 import {
   getAuth, setPersistence, browserLocalPersistence, onAuthStateChanged,
@@ -94,7 +94,7 @@ function normalizeHeaderGoalColors(raw,goalCount){
 }
 
 const defaultState = () => ({
-  version: '2.155',
+  version: '2.156',
   calendars: [
     {id:'work',name:'아도라블',color:'#bfe8c9',order:1,period:'오전',capacity:5,capacityUnknown:false,capacityByDay:Object.fromEntries([0,1,2,3,4,5,6].map(d=>[d,{hours:d===0||d===6?0:5,unknown:false}])),parentId:''},
     {id:'personal',name:'개인업무',color:'#d9d9d9',order:2,period:'오후',capacity:3,capacityUnknown:false,capacityByDay:Object.fromEntries([0,1,2,3,4,5,6].map(d=>[d,{hours:d===0||d===6?0:3,unknown:false}])),parentId:''},
@@ -452,7 +452,7 @@ function normalizeState(raw){
     }
   });
   return {
-    version: '2.155',
+    version: '2.156',
     calendars,
     timetable: normalizeTimetable(s.timetable),
     trash: Array.isArray(s.trash) ? s.trash.filter(x=>x && x.id && x.type && x.title && x.deletedAt).slice(0,50).map(x=>({...x})) : [],
@@ -535,6 +535,8 @@ function normalizeState(raw){
       custom:Array.isArray(v.custom)?v.custom.filter(x=>x&&x.id&&x.title).map(x=>({id:String(x.id),title:String(x.title),done:!!x.done,originDate:String(x.originDate||''),movedTo:String(x.movedTo||'')})):[],
       movedOut:Array.isArray(v.movedOut)?v.movedOut.filter(x=>x&&x.key&&x.toDate).map(x=>({key:String(x.key),toDate:String(x.toDate),title:String(x.title||''),daily:!!x.daily,group:['daily','weekly','monthly','payment','notice','extra'].includes(x.group)?x.group:(x.daily?'daily':'extra'),eventId:String(x.eventId||'')})) :[],
       freeText:String(v.freeText||''),
+      // Per-date work-board placement; does not rewrite event kind or recurrence.
+      taskGroup:wmNormalizeTaskGroups(v.taskGroup),
       // v2.135: 날짜와 업무 박스별 사용자 지정 순서. 기존 업무/반복/완료 데이터와 독립적.
       taskOrder:(v.taskOrder && typeof v.taskOrder==='object' && !Array.isArray(v.taskOrder))
         ?Object.fromEntries(['payment','notice','daily','weekly','monthly','extra'].map(group=>[
@@ -4926,15 +4928,22 @@ const workMemoMissedDates=new Set();
 let workMemoLastPending=[];
 const workMemoDateValid=x=>/^\d{4}-\d{2}-\d{2}$/.test(String(x||''));
 const workMemoShortDate=x=>workMemoDateValid(x)?`${Number(x.slice(5,7))}/${Number(x.slice(8,10))}`:'';
+function wmNormalizeTaskGroups(value){
+  const valid=['payment','notice','daily','weekly','monthly','extra'];
+  return value && typeof value==='object' && !Array.isArray(value)
+    ?Object.fromEntries(Object.entries(value).filter(([key,group])=>key.length<=260 && /^(ev|custom|prep|buy)\|/.test(key) && valid.includes(group)))
+    :{};
+}
 function workMemoDay(date){
   state.workMemos=state.workMemos&&typeof state.workMemos==='object'?state.workMemos:{};
-  if(!state.workMemos[date]) state.workMemos[date]={imports:[],custom:[],movedOut:[],freeText:'',taskOrder:{}};
+  if(!state.workMemos[date]) state.workMemos[date]={imports:[],custom:[],movedOut:[],freeText:'',taskOrder:{},taskGroup:{}};
   const x=state.workMemos[date];
   x.imports=Array.isArray(x.imports)?x.imports:[];
   x.custom=Array.isArray(x.custom)?x.custom:[];
   x.movedOut=Array.isArray(x.movedOut)?x.movedOut:[];
   x.freeText=String(x.freeText||'');
   x.taskOrder=x.taskOrder&&typeof x.taskOrder==='object'&&!Array.isArray(x.taskOrder)?x.taskOrder:{};
+  x.taskGroup=x.taskGroup&&typeof x.taskGroup==='object'&&!Array.isArray(x.taskGroup)?x.taskGroup:{};
   return x;
 }
 function adorableRoot(){
@@ -4961,7 +4970,13 @@ function memoTaskPlacement(e){
   if(e.repeat==='daily')return 'off'; // 구버전: 명시적으로 선택하지 않은 매일 반복
   return defaultMemoGroupForRepeat(e.repeat);
 }
-function workMemoGroup(e){
+function workMemoGroup(e,date=e?._renderDate){
+  const base=workMemoBaseGroup(e);
+  if(base==='off'||!workMemoDateValid(date))return base;
+  const group=state.workMemos?.[date]?.taskGroup?.[workMemoRef(e)];
+  return WM_GROUPS.some(([kind])=>kind===group)?group:base;
+}
+function workMemoBaseGroup(e){
   if(!e || !isAdorableCalendar(e.calId))return 'off';
   // 납부일정은 저장된 월업무 분류를 변경하지 않고 업무 화면에서만 독립 구역으로 표시합니다.
   if(e.kind==='payment')return 'payment';
@@ -4981,7 +4996,7 @@ function workMemoGroup(e){
   if(e.detachedFromRepeatId){
     const source=state.events.find(x=>String(x.id)===String(e.detachedFromRepeatId));
     if(source && source!==e && (source.repeat||'none')!=='none' && isAdorableCalendar(source.calId)){
-      return workMemoGroup(source);
+      return workMemoBaseGroup(source);
     }
   }
   if(e.fixedId && state.fixed.some(f=>String(f.id)===String(e.fixedId)))return 'monthly';
@@ -5050,17 +5065,17 @@ function workMemoTasks(date,includeAll=false){
   }
   // Calendar is the single source of tasks: no manual import is required.
   // The same occurrence ID is used for the memo and calendar checkbox.
-  events.filter(isMemoVisibleEvent).forEach(e=>push(e,workMemoGroup(e)));
+  events.filter(isMemoVisibleEvent).forEach(e=>push(e,workMemoGroup(e,date)));
   // Older memo imports remain in storage for backward compatibility; only
   // still-existing, opted-in calendar events can be displayed.
   for(const entry of note.imports){
     const e=byRef.get(entry.key);
-    if(e && isMemoVisibleEvent(e) && !isUnselectedDailyOccurrence(e))push(e,workMemoGroup(e),entry.key);
+    if(e && isMemoVisibleEvent(e) && !isUnselectedDailyOccurrence(e))push(e,workMemoGroup(e,date),entry.key);
   }
   for(const x of note.custom){
     if(x.movedTo)continue;
     const key=`custom|${x.id}`;
-    if(!seen.has(key)){seen.add(key);rows.push({key,kind:'extra',custom:x,title:x.title,done:!!x.done,skipped:false,originDate:x.originDate||'',sourceDate:date});}
+    if(!seen.has(key)){seen.add(key);rows.push({key,kind:note.taskGroup[key]||'extra',custom:x,title:x.title,done:!!x.done,skipped:false,originDate:x.originDate||'',sourceDate:date});}
   }
   // v2.135 · 날짜별/박스별 순서만 변경합니다. 원본 이벤트/반복회차/달력 순서는 보존합니다.
   const orders=note.taskOrder||{};
@@ -5095,6 +5110,25 @@ function wmCommitTaskReorder(date,kind,sourceKey,targetKey,after=false){
   keys.splice(targetIndex+(after?1:0),0,sourceKey);
   if(before===keys.join('\u001f'))return false;
   workMemoDay(date).taskOrder[kind]=keys;
+  save();
+  return true;
+}
+// v2.156 · same-day section change. The occurrence key and original event remain intact.
+function wmCommitTaskGroupChange(date,sourceKey,targetKind,targetKey='',after=false){
+  if(!workMemoDateValid(date)||!WM_GROUPS.some(([g])=>g===targetKind))return false;
+  const rows=workMemoTasks(date),row=rows.find(r=>r.key===sourceKey);
+  if(!row||row.kind===targetKind)return false;
+  const dest=rows.filter(r=>r.kind===targetKind).map(r=>r.key);
+  const i=dest.indexOf(targetKey);
+  dest.splice(i<0?dest.length:i+Number(after),0,sourceKey);
+  const note=workMemoDay(date);
+  const base=row.e?workMemoBaseGroup(row.e):'extra';
+  if(base===targetKind)delete note.taskGroup[sourceKey];
+  else note.taskGroup[sourceKey]=targetKind;
+  note.taskOrder[row.kind]=rows.filter(r=>r.kind===row.kind&&r.key!==sourceKey).map(r=>r.key);
+  note.taskOrder[targetKind]=dest;
+  // Opening a collapsed destination makes the relocated task immediately visible.
+  wmDisclosureStates.set(`group|${date}|${targetKind}`,true);
   save();
   return true;
 }
@@ -5274,7 +5308,7 @@ function compactDailyEventsInCalendar(){
     const focus=focusedCalendarIds();
     for(const date of displayDates){
       const tasks=workMemoTasks(date).filter(row=>{
-        if(!['daily','weekly','monthly','notice','extra'].includes(row.kind)||isMorningWork(row.e))return false;
+        if(!WM_GROUPS.some(([kind])=>kind===row.kind)||isMorningWork(row.e))return false;
         if(row.custom)return !focus || focus.has(adorableRoot()?.id);
         const e=row.e;
         return !!e && !isCalendarHidden(e.calId) && (!focus||focus.has(e.calId)) &&
@@ -5433,7 +5467,7 @@ function workMemoTaskMarkup(row,date){
   const moveable=!done&&!skipped&&!!(row.e||row.custom);
   const canMergeMonth=!!workMemoAvailableMonthMerge(row,date);
   const mergeMonthBtn=canMergeMonth?`<button type="button" class="wmMonthMergeBtn" data-wm-month-merge="${esc(row.key)}" title="지난달 미완료분을 재배치하거나 이번 달 업무와 함께 배치">재배치</button>`:'';
-  return `<div class="wmTask ${done?'done':''} ${twoStage?'paymentTwoStage':''} ${delivered?'paymentDelivered':''} ${skipped?'skipped':''} ${subtasks?'wmTaskWithSubtasks':''}" data-wm-task="${esc(row.key)}" data-wm-kind="${kind}" ${twoStage?`style="--payment-calendar-color:${esc(cal(row.e.calId).color)}"`:""} draggable="false" title="같은 업무 박스 안에서 위아래 드래그로 우선순위 변경${moveable?' · 다른 날짜로도 이동 가능':''}">${twoStage?`<span class="wmPaymentTitle">${workMemoStarMarkup(row)}<span class="wmTaskLabel">${esc(row.title)}${label}</span></span>${paymentStageHtml(row.e,row.e._occurrenceStart||row.e.date)}`:`<label><input type="checkbox" data-wm-check="${esc(row.key)}" ${done?'checked':''} ${noCheck?'disabled':''}>${workMemoStarMarkup(row)}<span class="wmTaskLabel ${mergedBadge?'hasMergedMonths':''}">${esc(morningWorkPrefix(row.e))}${esc(row.title)}${label}${mergedBadge}</span>${skipped?'<span class="wmSkippedMark">안 함</span>':''}</label>`}${type&&row.kind!=='daily'&&row.kind!=='payment'?`<small>${esc(type)}</small>`:''}${row.e&&canSkipEvent(row.e)?`<button type="button" class="wmSkipAction ${skipped?'active':''}" data-wm-skip="${esc(row.key)}" aria-label="${skipped?'미완료로 되돌리기':'안 함으로 기록'}" title="${skipped?'미완료로 되돌리기':'안 함으로 기록 · 삭제되지 않음'}">${skipped?'↶':'×'}</button>`:''}${mergeMonthBtn}<button type="button" class="wmTaskEditBtn" data-wm-edit="${esc(row.key)}" title="수정 · 삭제" aria-label="${esc(row.title)} 수정 또는 삭제">✎</button>${moveable?`<button type="button" class="wmTaskMobileMove" data-wm-direct-date-toggle="${esc(row.key)}" aria-label="다른 날짜로 이동" title="날짜 이동">↗</button><span class="wmTaskDirectDateTools" hidden><input type="date" value="${date}" aria-label="이동할 날짜"><button type="button" data-wm-direct-date-move="${esc(row.key)}">이동</button></span>`:''}${subtasks}</div>`;
+  return `<div class="wmTask ${done?'done':''} ${twoStage?'paymentTwoStage':''} ${delivered?'paymentDelivered':''} ${skipped?'skipped':''} ${subtasks?'wmTaskWithSubtasks':''}" data-wm-task="${esc(row.key)}" data-wm-kind="${kind}" ${twoStage?`style="--payment-calendar-color:${esc(cal(row.e.calId).color)}"`:""} draggable="false" title="드래그하여 업무 순서 또는 같은 날짜의 업무 분류 변경${moveable?' · 다른 날짜로도 이동 가능':''}">${twoStage?`<span class="wmPaymentTitle">${workMemoStarMarkup(row)}<span class="wmTaskLabel">${esc(row.title)}${label}</span></span>${paymentStageHtml(row.e,row.e._occurrenceStart||row.e.date)}`:`<label><input type="checkbox" data-wm-check="${esc(row.key)}" ${done?'checked':''} ${noCheck?'disabled':''}>${workMemoStarMarkup(row)}<span class="wmTaskLabel ${mergedBadge?'hasMergedMonths':''}">${esc(morningWorkPrefix(row.e))}${esc(row.title)}${label}${mergedBadge}</span>${skipped?'<span class="wmSkippedMark">안 함</span>':''}</label>`}${type&&row.kind!=='daily'&&row.kind!=='payment'?`<small>${esc(type)}</small>`:''}${row.e&&canSkipEvent(row.e)?`<button type="button" class="wmSkipAction ${skipped?'active':''}" data-wm-skip="${esc(row.key)}" aria-label="${skipped?'미완료로 되돌리기':'안 함으로 기록'}" title="${skipped?'미완료로 되돌리기':'안 함으로 기록 · 삭제되지 않음'}">${skipped?'↶':'×'}</button>`:''}${mergeMonthBtn}<button type="button" class="wmTaskEditBtn" data-wm-edit="${esc(row.key)}" title="수정 · 삭제" aria-label="${esc(row.title)} 수정 또는 삭제">✎</button>${moveable?`<button type="button" class="wmTaskMobileMove" data-wm-direct-date-toggle="${esc(row.key)}" aria-label="다른 날짜로 이동" title="날짜 이동">↗</button><span class="wmTaskDirectDateTools" hidden><input type="date" value="${date}" aria-label="이동할 날짜"><button type="button" data-wm-direct-date-move="${esc(row.key)}">이동</button></span>`:''}${subtasks}</div>`;
 }
 function workMemoMissedTasks(date){
   const previous=ds(add(parse(date),-1)),note=workMemoDay(previous);
@@ -5569,6 +5603,7 @@ function workMemoMoveRow(row,dest){
   if(dest===from){alert('원래 날짜와 같아. 다른 날짜를 선택해 줘.');return false;}
   const origin=row.originDate||from;
   const fromNote=workMemoDay(from);
+  const groupOverride=fromNote.taskGroup[key];
   if(workMemoActiveMovedOut(from,fromNote).some(x=>x.key===key)){alert('이미 이동한 업무야.');return;}
   let newRef='';
   if(row.custom){
@@ -5594,7 +5629,7 @@ function workMemoMoveRow(row,dest){
   }else{
     const e=state.events.find(x=>x.id===row.e?.id);
     if(!e){alert('기존 일정을 찾지 못했어.');return;}
-    const sourceGroup=row.kind, daily=sourceGroup==='daily',occ=row.e._occurrenceStart||e.date;
+    const sourceGroup=groupOverride?workMemoBaseGroup(row.e):row.kind, daily=sourceGroup==='daily',occ=row.e._occurrenceStart||e.date;
     if((e.repeat||'none')!=='none'){
       const before=new Set(state.events.map(x=>x.id));
       moveRecurringOccurrenceOnly(e,dest,occ);
@@ -5615,6 +5650,10 @@ function workMemoMoveRow(row,dest){
       if(e.checklistDoneByDate?.[old]){e.checklistDoneByDate[dest]=e.checklistDoneByDate[old];delete e.checklistDoneByDate[old];}
       newRef=`ev|${e.id}|${dest}`;
     }
+  }
+  if(newRef && groupOverride){
+    workMemoDay(dest).taskGroup[newRef]=groupOverride;
+    delete fromNote.taskGroup[key];
   }
   // A task moved back by manual date edit may have an obsolete transfer
   // under this same source key; replace it rather than stacking ghost moves.
@@ -5766,8 +5805,8 @@ function initWorkMemo(){
       try{captureEl.releasePointerCapture(pid)}catch{}
     }
     wmGesture=null;
-    panel?.querySelectorAll('.wmDayCard.wmDropTarget,.wmTask.wmDragging,.wmTask.wmSortBefore,.wmTask.wmSortAfter')
-      .forEach(el=>el.classList.remove('wmDropTarget','wmDragging','wmSortBefore','wmSortAfter'));
+    panel?.querySelectorAll('.wmDayCard.wmDropTarget,.wmSection.wmGroupDropTarget,.wmTask.wmDragging,.wmTask.wmSortBefore,.wmTask.wmSortAfter')
+      .forEach(el=>el.classList.remove('wmDropTarget','wmGroupDropTarget','wmDragging','wmSortBefore','wmSortAfter'));
     document.body.classList.remove('wmBoardDragging','wmBoardPointerSorting');
   };
   const wmCanStartGesture=e=>{
@@ -5787,6 +5826,13 @@ function initWorkMemo(){
     if(card.dataset.wmDate!==gesture.sourceDate)
       return gesture.canMove?{type:'date',date:card.dataset.wmDate,card}:null;
     const task=hit.closest('.wmTask[data-wm-task]');
+    const section=hit.closest('.wmSection[data-wm-section]');
+    const targetKind=section?.dataset.wmSection;
+    if(targetKind && targetKind!==gesture.kind && WM_GROUPS.some(([g])=>g===targetKind)){
+      const targetTask=task?.dataset.wmKind===targetKind?task:null;
+      const rect=targetTask?.getBoundingClientRect();
+      return {type:'group',kind:targetKind,section,task:targetTask,targetKey:targetTask?.dataset.wmTask||'',after:!!rect&&clientY>=rect.top+rect.height/2};
+    }
     if(task?.dataset.wmKind===gesture.kind && task.dataset.wmTask!==gesture.sourceKey){
       const keys=workMemoTasks(gesture.sourceDate).filter(x=>x.kind===gesture.kind).map(x=>x.key);
       const from=keys.indexOf(gesture.sourceKey),to=keys.indexOf(task.dataset.wmTask);
@@ -5795,7 +5841,6 @@ function initWorkMemo(){
       return {type:'sort',targetKey:task.dataset.wmTask,after:from<to,task};
     }
     // 같은 종류 박스의 빈 공간에 놓으면 맨 뒤로 이동합니다.
-    const section=hit.closest('.wmSection[data-wm-section]');
     if(section?.dataset.wmSection===gesture.kind){
       const candidates=workMemoTasks(gesture.sourceDate).filter(x=>x.kind===gesture.kind);
       const last=candidates[candidates.length-1];
@@ -5809,11 +5854,15 @@ function initWorkMemo(){
   const wmUpdateGestureHover=(x,y)=>{
     if(!wmGesture?.active)return;
     const found=wmFindGestureDrop(x,y,wmGesture);
-    panel.querySelectorAll('.wmTask.wmSortBefore,.wmTask.wmSortAfter,.wmDayCard.wmDropTarget').forEach(el=>el.classList.remove('wmSortBefore','wmSortAfter','wmDropTarget'));
+    panel.querySelectorAll('.wmTask.wmSortBefore,.wmTask.wmSortAfter,.wmDayCard.wmDropTarget,.wmSection.wmGroupDropTarget').forEach(el=>el.classList.remove('wmSortBefore','wmSortAfter','wmDropTarget','wmGroupDropTarget'));
     if(found){
       wmGesture.hover=found;
       if(found.type==='sort') found.task?.classList.add(found.after?'wmSortAfter':'wmSortBefore');
       if(found.type==='date') found.card.classList.add('wmDropTarget');
+      if(found.type==='group'){
+        found.section.classList.add('wmGroupDropTarget');
+        found.task?.classList.add(found.after?'wmSortAfter':'wmSortBefore');
+      }
     }else wmGesture.hover=null;
   };
   const wmFinishGesture=(x,y)=>{
@@ -5831,6 +5880,12 @@ function initWorkMemo(){
         const info=panel?.querySelector(`[data-wm-date="${gesture.sourceDate}"] [data-wm-info]`);
         if(info)info.textContent=syncReady?'업무 순서 변경 · 서버 저장 요청 중':'업무 순서 기기에 저장됨 · 서버 동기화 확인 필요';
       }
+    }else if(found?.type==='group'){
+      if(wmCommitTaskGroupChange(gesture.sourceDate,gesture.sourceKey,found.kind,found.targetKey,found.after)){
+        const info=panel?.querySelector(`[data-wm-date="${gesture.sourceDate}"] [data-wm-info]`);
+        const name=WM_GROUPS.find(([kind])=>kind===found.kind)?.[1]||'업무';
+        if(info)info.textContent=`${name}으로 변경 · ${syncReady?'서버 저장 요청 중':'기기에 저장됨 · 서버 동기화 확인 필요'}`;
+      }
     }else if(found?.type==='date'&&gesture.canMove){
       const row=workMemoTasks(gesture.sourceDate).find(x=>x.key===gesture.sourceKey);
       if(row)workMemoMoveRow(row,found.date);
@@ -5838,7 +5893,7 @@ function initWorkMemo(){
   };
   // 드래그 뒤에 모바일에서 합성 클릭이 발생하여 완료 체크가 바뀌는 일을 막습니다.
   panel?.addEventListener('click',e=>{
-    if(Date.now()<wmBlockClickUntil && e.target.closest('.wmTask')){
+    if(Date.now()<wmBlockClickUntil && e.target.closest('.wmTask,.wmSection>summary')){
       e.preventDefault();e.stopPropagation();wmBlockClickUntil=0;
     }
   },true);
@@ -8202,7 +8257,7 @@ function downloadBackup(){
   const now=new Date();
   const payload={
     type:'my-calendar-backup',
-    appVersion:'2.155',
+    appVersion:'2.156',
     exportedAt:now.toISOString(),
     accountEmail:currentUser.email||'',
     state
