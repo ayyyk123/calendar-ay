@@ -4960,3 +4960,10 @@ body.wmBoardPointerSorting,body.wmBoardPointerSorting *{user-select:none!importa
   .wmPanel .wmDayCard .wmTaskEditBtn { height:26px!important; min-height:26px!important; width:26px!important; min-width:26px!important; }
   .wmPanel .wmDayCard .wmTask .wmSkipAction { height:26px!important; min-height:26px!important; width:26px!important; min-width:26px!important; flex-basis:26px!important; }
 }
+
+/* v2.155 — work board defaults and morning task display */
+.wmPanel .wmDayCard .wmNoteSection textarea{min-height:0;height:auto;resize:none;overflow:hidden;padding:5px 7px;line-height:1.4;box-sizing:border-box;field-sizing:content}
+.wmSection-notice>.wmSectionTitle{border-left:3px solid #8b9eb7}
+#workMorningWrap .workMorningCheck{display:flex;align-items:center;gap:5px;flex-direction:row}
+#workMorningWrap .workMorningCheck input{width:auto;margin:0}
+#workMorningTimeLabel.hidden{display:none!important}
