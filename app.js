@@ -1,6 +1,6 @@
-import { initPrivacyLock } from './privacy-lock.js?v=2.160';
-import { createTimetableFeature, defaultTimetable, normalizeTimetable } from './timetable.js?v=2.160';
-import { createEventPhotoManager, normalizeEventPhotos } from './event-photos.js?v=2.160';
+import { initPrivacyLock } from './privacy-lock.js?v=2.161';
+import { createTimetableFeature, defaultTimetable, normalizeTimetable } from './timetable.js?v=2.161';
+import { createEventPhotoManager, normalizeEventPhotos } from './event-photos.js?v=2.161';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
 import {
   getAuth, setPersistence, browserLocalPersistence, onAuthStateChanged,
@@ -95,7 +95,7 @@ function normalizeHeaderGoalColors(raw,goalCount){
 }
 
 const defaultState = () => ({
-  version: '2.160',
+  version: '2.161',
   calendars: [
     {id:'work',name:'아도라블',color:'#bfe8c9',order:1,period:'오전',capacity:5,capacityUnknown:false,capacityByDay:Object.fromEntries([0,1,2,3,4,5,6].map(d=>[d,{hours:d===0||d===6?0:5,unknown:false}])),parentId:''},
     {id:'personal',name:'개인업무',color:'#d9d9d9',order:2,period:'오후',capacity:3,capacityUnknown:false,capacityByDay:Object.fromEntries([0,1,2,3,4,5,6].map(d=>[d,{hours:d===0||d===6?0:3,unknown:false}])),parentId:''},
@@ -453,7 +453,7 @@ function normalizeState(raw){
     }
   });
   return {
-    version: '2.160',
+    version: '2.161',
     calendars,
     timetable: normalizeTimetable(s.timetable),
     trash: Array.isArray(s.trash) ? s.trash.filter(x=>x && x.id && x.type && x.title && x.deletedAt).slice(0,50).map(x=>({...x})) : [],
@@ -2767,6 +2767,59 @@ function renderFlexible(){
   });
   bindSidebarCalendarGroupToggles(box);
 }
+
+// v2.161: 전달만 완료된 실제 납부 회차를 전체 기간에서 조회합니다.
+// 기존 데이터에 별도 사본을 추가하지 않고 원본 ID와 회차 날짜를 사용합니다.
+function pendingDeliveredPayments(){
+  const rows=[];
+  for(const e of state.events){
+    if(!isTwoStagePayment(e))continue;
+    const repeating=(e.repeat||'none')!=='none';
+    const candidates=repeating?[...new Set(e.paymentDeliveredDates||[])]:e.paymentDelivered?[e.date]:[];
+    const excluded=new Set(e.excludedDates||[]);
+    const keys=candidates.filter(k=>typeof k==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(k)&&!excluded.has(k)&&isPaymentDelivered(e,k)&&!isDone({...e,_occurrenceStart:k})).sort();
+    if(!keys.length)continue;
+    // 변경/종료된 반복 규칙의 유효하지 않은 과거 체크 기록은 표시하지 않습니다.
+    const valid=repeating?new Set(generateOccurrenceStarts(e,keys[0],keys[keys.length-1]).map(ds)):null;
+    for(const occ of keys)if(!valid||valid.has(occ))rows.push({e,occ});
+  }
+  return rows.sort((a,b)=>a.occ.localeCompare(b.occ)||String(a.e.title||'').localeCompare(String(b.e.title||''),'ko')||String(a.e.id).localeCompare(String(b.e.id)));
+}
+function renderPaymentPending(){
+  const rows=pendingDeliveredPayments();
+  $$('[data-payment-pending-count]').forEach(x=>{x.textContent=String(rows.length);x.classList.toggle('hasPending',rows.length>0);});
+  const dlg=$('#paymentPendingDlg'); if(!dlg?.open)return;
+  const sum=rows.reduce((n,{e})=>n+(Number(e.paymentAmount)>0?Number(e.paymentAmount):0),0);
+  const unknown=rows.filter(({e})=>!(Number(e.paymentAmount)>0)).length;
+  $('#paymentPendingSummary').textContent=`${rows.length}건 · ${sum.toLocaleString('ko-KR')}원${unknown?` (금액 미입력 ${unknown}건 제외)`:''}`;
+  const container=$('#paymentPendingRows'), top=container.scrollTop;
+  container.innerHTML=rows.map(({e,occ})=>{
+    const c=cal(e.calId), amount=Number(e.paymentAmount)>0?`${Number(e.paymentAmount).toLocaleString('ko-KR')}원`:'금액 미입력';
+    return `<div class="paymentPendingRow" data-payment-id="${esc(e.id)}" data-payment-occ="${esc(occ)}"><div class="paymentPendingInfo"><small>${esc(occ)} · ${esc(c.name)}</small><span>${e.important?'★ ':''}${esc(e.title)}</span><small>${esc(amount)}${e.paymentMethod?' · '+esc(e.paymentMethod):''}</small></div><label class="paymentPendingAction"><input type="checkbox" data-payment-pending-complete aria-label="${esc(occ+' '+e.title+' 납부완료')}">납부완료</label></div>`;
+  }).join('')||'<div class="paymentPendingEmpty">전달완료 후 납부대기 중인 내역이 없습니다.</div>';
+  container.scrollTop=top;
+}
+function openPaymentPending(){
+  if(document.documentElement.dataset.privacyLocked==='true'||document.documentElement.dataset.startupLoading)return;
+  openDialog($('#paymentPendingDlg'));
+  renderPaymentPending();
+}
+function completePendingPayment(id,occ){
+  // Revalidate against live state: a concurrent completion must never be toggled off.
+  if(!pendingDeliveredPayments().some(x=>x.e.id===id&&x.occ===occ)){renderPaymentPending();return false;}
+  toggleDone(id,occ);
+  return true;
+}
+$('#paymentPendingOpen').onclick=openPaymentPending;
+$('#wmPaymentPendingOpen').onclick=openPaymentPending;
+$('#paymentPendingClose').onclick=()=>closeDialog($('#paymentPendingDlg'));
+$('#paymentPendingDone').onclick=()=>closeDialog($('#paymentPendingDlg'));
+$('#paymentPendingRows').addEventListener('change',ev=>{
+  if(!ev.target.matches('[data-payment-pending-complete]')||!ev.target.checked)return;
+  if(document.documentElement.dataset.privacyLocked==='true'||document.documentElement.dataset.startupLoading)return;
+  const row=ev.target.closest('[data-payment-id]'); if(!row)return;
+  completePendingPayment(row.dataset.paymentId,row.dataset.paymentOcc);
+});
 
 function renderPayments(){
   const box=$('#paymentList'); if(!box) return;
@@ -6096,6 +6149,7 @@ function render(forceStartup=false){
   const sidebar=$('#sidebar'), main=$('#main');
   const keep={sidebarTop:sidebar?.scrollTop||0,sidebarLeft:sidebar?.scrollLeft||0,mainTop:main?.scrollTop||0,mainLeft:main?.scrollLeft||0};
   renderSide();
+  renderPaymentPending();
   $$('#currentViewMenu [data-view], .primaryViewButtons [data-view]').forEach(b=>b.classList.toggle('on',b.dataset.view===view));
   setCurrentViewButtonLabel();
   updateMonthCommonToggle();
@@ -8356,7 +8410,7 @@ function downloadBackup(){
   const now=new Date();
   const payload={
     type:'my-calendar-backup',
-    appVersion:'2.160',
+    appVersion:'2.161',
     exportedAt:now.toISOString(),
     accountEmail:currentUser.email||'',
     state

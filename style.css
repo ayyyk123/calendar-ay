@@ -4971,3 +4971,28 @@ body.wmBoardPointerSorting,body.wmBoardPointerSorting *{user-select:none!importa
 /* v2.156 · same-day work-board section drop target (including collapsed headers). */
 .wmPanel .wmDayCard .wmSection.wmGroupDropTarget{outline:2px solid #7063e9;outline-offset:-2px;box-shadow:0 0 0 2px #d9d6fa;}
 .wmPanel .wmSection.wmGroupDropTarget>.wmSectionTitle{background:#eeecff!important;color:#5146a4!important;}
+
+/* v2.161 · 전달완료 / 납부대기 통합 조회 */
+#paymentPendingOpen.paymentPendingShortcut{display:flex;align-items:center;gap:7px;width:100%;padding:7px 9px;margin:0 0 7px;border:1px solid #dce4df;border-radius:6px;background:#f7faf8;color:#415a4c;text-align:left;font-weight:500;font-size:12px}
+#paymentPendingOpen>span:first-child{flex:1;min-width:0}
+.paymentPendingCount,[data-payment-pending-count]{font-variant-numeric:tabular-nums;font-weight:500}
+#paymentPendingOpen .paymentPendingCount{color:#6d7972}
+#paymentPendingOpen .paymentPendingCount.hasPending,#wmPaymentPendingOpen .hasPending{color:#37684c;font-weight:600}
+#wmPaymentPendingOpen{flex-shrink:0}
+#paymentPendingDlg{width:min(520px,94vw);padding:18px;color:#303c35;overflow:auto;background:#fff}
+.paymentPendingTop{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px}
+.paymentPendingTop h3{font-size:17px;font-weight:500;margin:0}
+#paymentPendingClose{border:0;background:transparent;color:#68746d;padding:6px 8px;font-size:16px}
+.paymentPendingSummary{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:12px 10px;background:#f1f5f2;border-radius:6px;font-size:14px;font-weight:500}
+.paymentPendingSummary small,.paymentPendingHint{font-size:12px;font-weight:400;color:#748078;line-height:1.5}
+.paymentPendingHint{margin:12px 0 10px}
+#paymentPendingRows{max-height:54dvh;overflow:auto;overscroll-behavior:contain;min-height:70px;border-top:1px solid #e5e9e6}
+.paymentPendingRow{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px;padding:12px 4px;border-bottom:1px solid #e5e9e6}
+.paymentPendingInfo{display:grid;gap:4px;min-width:0;overflow-wrap:anywhere;font-size:14px;font-weight:400}
+.paymentPendingInfo small{font-size:11px;color:#738078;font-weight:400}
+.paymentPendingAction{display:flex;align-items:center;gap:6px;white-space:nowrap;color:#41644e;font-size:12px;cursor:pointer;padding:6px 3px}
+.paymentPendingAction input{width:17px;height:17px;margin:0;accent-color:#50745b;cursor:pointer}
+.paymentPendingEmpty{padding:28px 6px;color:#7a857d;text-align:center;font-size:13px}
+.paymentPendingFooter{display:flex;justify-content:flex-end;margin-top:14px}
+.paymentPendingFooter button{font-weight:500;padding:7px 18px;border-color:#dce4df}
+@media(max-width:760px){#paymentPendingDlg{padding:14px}#paymentPendingRows{max-height:55dvh}.paymentPendingRow{gap:6px}.paymentPendingAction{min-height:44px}.paymentPendingInfo{font-size:13px}}
