@@ -1,21 +1,23 @@
 <!doctype html>
-<html lang="ko">
+<html lang="ko" data-startup-loading="true">
 <head>
   <meta charset="UTF-8">
+  <style>html[data-startup-loading] body> :not(#cloudLoading):not(#privacyLockDlg){visibility:hidden!important;pointer-events:none!important}html[data-startup-loading] body{background:#fff!important}html[data-startup-loading] #cloudLoading{position:fixed;inset:0;z-index:2147483647;background:#fff;display:grid;place-items:center}html[data-startup-loading] dialog:not(#privacyLockDlg)::backdrop{background:transparent!important;visibility:hidden!important}#cloudLoadingActions[hidden]{display:none!important}</style>
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#ffffff">
-  <title>캘린더 v2.156</title>
-  <link rel="manifest" href="manifest.json?v=2.156">
+  <title>캘린더 v2.159</title>
+  <link rel="manifest" href="manifest.json?v=2.159">
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="apple-touch-icon" href="icon-180.png">
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&display=swap">
-  <link rel="stylesheet" href="style.css?v=2.156">
-  <link rel="stylesheet" href="timetable.css?v=2.156">
+  <link rel="stylesheet" href="style.css?v=2.159">
+  <link rel="stylesheet" href="timetable.css?v=2.159">
+  <link rel="stylesheet" href="privacy-lock.css?v=2.159">
 </head>
 <body>
 <header>
-  <div class="brand"><b>캘린더</b><small> v2.156</small></div>
+  <div class="brand"><b>캘린더</b><small> v2.159</small><button type="button" id="privacyQuickLock" title="즉시 잠금" aria-label="즉시 잠금" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></button></div>
   <div id="saveBadge" class="saveBadge loading" title="Firebase 저장 상태"><span class="saveDot"></span><span id="saveBadgeText">Firebase 확인 중</span></div>
   <button id="manualSaveBtn" class="manualSaveBtn iconOnlyBtn" type="button" title="현재 데이터를 Firebase에 즉시 저장" aria-label="최신자료 저장">💾</button>
   <button id="sidebarToggle" class="mobileOnly" type="button" aria-label="메뉴">☰</button>
@@ -610,6 +612,7 @@
 <dialog id="settingsDlg" class="smallDlg">
   <form id="settingsForm">
     <h3>설정</h3>
+    <div class="settingsLine"><span>보안 및 잠금 <small id="privacySettingsSummary">사용 안 함</small></span><button id="privacySettingsOpen" type="button">잠금 설정</button></div>
     <div class="settingsLine"><span>상단 목표 문구</span><button id="editHeaderGoalsSettings" type="button">목표 입력 · 수정</button></div>
     <div class="settingsLine"><span>로그인</span><b id="accountEmail">-</b></div>
     <div class="settingsLine"><span>Firebase 상태</span><b id="syncState">연결 확인 중</b></div>
@@ -646,8 +649,8 @@
   </div>
 </dialog>
 
-<div id="cloudLoading" class="cloudLoading hidden" aria-live="polite">
-  <div><span class="spinner"></span><b>Firebase 최신 데이터 불러오는 중…</b><small>저장된 최신 일정을 확인하고 있어요.</small></div>
+<div id="cloudLoading" class="cloudLoading" aria-live="polite">
+  <div><span class="spinner"></span><b id="cloudLoadingTitle">잠금 설정 확인 중…</b><small id="cloudLoadingDetail">개인정보 보호를 위해 잠금 설정을 먼저 확인하고 있어요.</small><div id="cloudLoadingActions" hidden><button type="button" id="cloudLoadingRetry">다시 시도</button> <button type="button" id="cloudLoadingLogout">로그아웃</button></div></div>
 </div>
 
 <dialog id="recurringPreviewDlg" class="recurringPreviewDialog"><div class="recurringPreviewPanel"><div class="recurringPreviewTop"><strong id="recurringPreviewTitle"></strong><button id="recurringPreviewClose" type="button" aria-label="닫기">✕</button></div><div class="recurringPreviewNav"><button type="button" id="recurringPreviewPrev" aria-label="이전 달">‹</button><b id="recurringPreviewMonth"></b><button type="button" id="recurringPreviewNext" aria-label="다음 달">›</button></div><div id="recurringPreviewContent"></div></div></dialog>
@@ -672,7 +675,30 @@
  <div id="wmBoard" class="wmBoard" aria-label="날짜별 업무"></div>
 </div>
 <div id="wmGroupPopup" class="wmGroupPopup hidden" aria-label="업무 목록"></div>
-<script type="module" src="app.js?v=2.156"></script>
+<dialog id="privacyLockDlg" aria-labelledby="privacyTitle">
+  <section class="privacyShell">
+    <div class="privacyMark"><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="10" y="20" width="28" height="23" rx="7"/><path d="M16 20v-6a8 8 0 0 1 16 0v6"/><circle cx="24" cy="30" r="2"/><path d="M24 32v4"/></svg></div>
+    <div class="privacyEyebrow">MY CALENDAR</div><h2 id="privacyTitle">캘린더가 잠겨 있어요</h2><p class="privacySub">나의 일상과 업무를 안전하게.</p>
+    <div id="privacyFacePanel" hidden><button type="button" class="privacyPrimary" id="privacyFaceUnlock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M8 3H5a2 2 0 0 0-2 2v3m13-5h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3m8 0h3a2 2 0 0 0 2-2v-3M8 9v1m8-1v1m-4 0v3m-4 3q4 3 8 0"/></svg>Face ID / 기기 인증</button><button type="button" class="privacyLink" id="privacyUsePIN">PIN으로 잠금 해제</button></div>
+    <form id="privacyPINForm" autocomplete="off" novalidate>
+      <label class="privacyPINLabel" for="privacyPIN">6자리 PIN을 입력해 주세요.</label><div class="privacyPINArea"><div id="privacyDots" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div><input id="privacyPIN" type="password" inputmode="numeric" maxlength="6" autocomplete="off" aria-label="6자리 PIN"></div>
+      <div id="privacyKeypad"><button type="button" data-key="1">1</button><button type="button" data-key="2">2</button><button type="button" data-key="3">3</button><button type="button" data-key="4">4</button><button type="button" data-key="5">5</button><button type="button" data-key="6">6</button><button type="button" data-key="7">7</button><button type="button" data-key="8">8</button><button type="button" data-key="9">9</button><span></span><button type="button" data-key="0">0</button><button type="button" data-key="delete" aria-label="한 자리 지우기">⌫</button></div>
+      <button type="submit" class="privacyPrimary" id="privacyPINSubmit">잠금 해제</button><button type="button" class="privacyLink" id="privacyUseFace" hidden>Face ID / 기기 인증</button>
+    </form>
+    <form id="privacyRecoveryForm" hidden><p class="privacySub">기존 Firebase 로그인 비밀번호로 모든 기기의 잠금을 초기화할 수 있어요.</p><label>계정 비밀번호<input id="privacyRecoveryPassword" type="password" autocomplete="current-password" required></label><button type="submit" id="privacyRecoverySubmit" class="privacyPrimary">계정 인증 및 잠금 초기화</button></form>
+    <p id="privacyLockMessage" role="status" aria-live="polite"></p><button type="button" id="privacyForgot" class="privacyLink">PIN을 잊으셨나요?</button><button type="button" id="privacyBack" class="privacyLink" hidden>잠금 화면으로 돌아가기</button>
+    <div class="privacyFoot">PRIVATE SPACE · 계정 공통 잠금</div>
+  </section>
+</dialog>
+<dialog id="privacySettingsDlg" aria-labelledby="privacySettingsTitle"><form id="privacySettingsForm" autocomplete="off" novalidate>
+  <div class="privacySettingsHead"><div><div class="privacyEyebrow">SECURITY</div><h2 id="privacySettingsTitle">보안 및 잠금</h2><p id="privacySettingsState"></p></div><button type="button" id="privacySettingsClose" aria-label="닫기">×</button></div>
+  <div class="privacySettingsSection"><h3 id="privacyPINSettingsTitle">6자리 PIN 설정</h3><label id="privacyCurrentPINWrap" hidden>현재 PIN<input id="privacyCurrentPIN" type="password" inputmode="numeric" maxlength="6" autocomplete="off"></label><label>새 PIN<input id="privacyNewPIN" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password" placeholder="숫자 6자리"></label><label>새 PIN 확인<input id="privacyConfirmPIN" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password" placeholder="한 번 더 입력"></label></div>
+  <div class="privacySettingsSection"><label>자동 잠금<select id="privacyDelay"><option value="0">화면을 벗어나면 즉시</option><option value="1">1분 후</option><option value="5">5분 후</option><option value="10">10분 후</option></select></label><small>1분 이상은 화면을 벗어나거나 조작이 없을 때 적용됩니다. 새로 열면 항상 잠깁니다.</small></div>
+  <div class="privacySettingsSection"><h3>업무시간 자동 잠금 제외</h3><label class="privacyWorkToggle"><input type="checkbox" id="privacyWorkEnabled"> 지정한 업무시간에는 자동 잠금 안 함</label><div id="privacyWorkFields" hidden><div class="privacyWorkDays"><label><input type="checkbox" name="privacyWorkDay" value="1"><span>월</span></label><label><input type="checkbox" name="privacyWorkDay" value="2"><span>화</span></label><label><input type="checkbox" name="privacyWorkDay" value="3"><span>수</span></label><label><input type="checkbox" name="privacyWorkDay" value="4"><span>목</span></label><label><input type="checkbox" name="privacyWorkDay" value="5"><span>금</span></label><label><input type="checkbox" name="privacyWorkDay" value="6"><span>토</span></label><label><input type="checkbox" name="privacyWorkDay" value="0"><span>일</span></label></div><div class="privacyWorkTimes"><label>시작<input type="time" id="privacyWorkStart" value="09:00"></label><label>종료<input type="time" id="privacyWorkEnd" value="18:00"></label></div></div><small>기기의 현지 시간 기준 · 종료가 시작보다 이르면 다음 날까지 적용됩니다. 수동 잠금과 앱 재실행 잠금은 유지됩니다.</small></div><div class="privacySettingsSection"><button class="privacyPrimary" type="submit">설정 저장</button><small>이미 열린 PiP 업무창은 본창 잠금 중에도 계속 표시됩니다.</small></div>
+  <div class="privacySettingsSection"><h3>Face ID / 기기 인증</h3><small>PIN 저장 후 이 기기의 패스키를 등록하세요. 기기에 따라 Face ID, Touch ID 또는 기기 암호를 사용합니다.</small><button type="button" id="privacyFaceEnable" hidden>기기 인증 등록</button><button type="button" id="privacyFaceRemove" hidden>기기 인증 해제</button></div>
+  <p id="privacySettingsMessage" role="status" aria-live="polite"></p><button type="button" id="privacyDisable" class="privacyLink" hidden>모든 기기 잠금 끄기</button><small class="privacySettingsNote">PIN과 잠금 설정은 같은 Firebase 계정의 모든 기기에 적용됩니다. 기기 인증만 개별 등록합니다. Firebase 로그인은 기존대로 유지됩니다. 화면 잠금이며 데이터 암호화 기능은 아닙니다.</small>
+</form></dialog>
+<script type="module" src="app.js?v=2.159"></script>
 
 <!-- v2.151 · 지난달 미완료 날짜 지정 배치와 이번 달을 한 번에 처리 -->
 <dialog id="manualMergeDlg" class="smallDlg manualMergeDlg" aria-labelledby="manualMergeHeading">

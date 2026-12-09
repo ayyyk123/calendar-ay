@@ -25,7 +25,7 @@ dialog{border:0;border-radius:12px;box-shadow:0 10px 40px #0003;width:min(560px,
 .saveBadge.error{color:#b42318;border-color:#f0c3bf;background:#fff5f4}.saveBadge.error .saveDot{background:#d93025}
 .saveBadge.offline{color:#666;border-color:#ddd;background:#f5f5f5}.saveBadge.offline .saveDot{background:#888}
 .dataManage{border:1px solid #e5e5e5;border-radius:8px;padding:10px;background:#fafafa}.dataManage>p{margin:5px 0 8px}.dataButtons{display:flex;gap:7px;flex-wrap:wrap}.dataButtons button{flex:1;min-width:130px}
-.cloudLoading{position:fixed;inset:0;z-index:1000;background:#fffffff2;display:grid;place-items:center}.cloudLoading>div{display:grid;justify-items:center;gap:8px;padding:24px;text-align:center}.cloudLoading small{color:#777}.spinner{width:28px;height:28px;border:3px solid #ddd;border-top-color:#333;border-radius:50%;animation:spin .8s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
+.cloudLoading{position:fixed;inset:0;z-index:1000;background:#fff;display:grid;place-items:center}.cloudLoading>div{display:grid;justify-items:center;gap:8px;padding:24px;text-align:center}.cloudLoading small{color:#777}.spinner{width:28px;height:28px;border:3px solid #ddd;border-top-color:#333;border-radius:50%;animation:spin .8s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
 @media(max-width:760px){.saveBadge{order:1;max-width:150px;padding:4px 7px}#saveBadgeText{overflow:hidden;text-overflow:ellipsis}.brand{order:0}#sidebarToggle{order:1}.views{order:1}.dataButtons{display:grid;grid-template-columns:1fr 1fr}.dataButtons button{min-width:0}}
 
 

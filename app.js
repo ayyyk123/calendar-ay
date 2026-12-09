@@ -1,10 +1,11 @@
-import { createTimetableFeature, defaultTimetable, normalizeTimetable } from './timetable.js?v=2.156';
-import { createEventPhotoManager, normalizeEventPhotos } from './event-photos.js?v=2.156';
+import { initPrivacyLock } from './privacy-lock.js?v=2.159';
+import { createTimetableFeature, defaultTimetable, normalizeTimetable } from './timetable.js?v=2.159';
+import { createEventPhotoManager, normalizeEventPhotos } from './event-photos.js?v=2.159';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
 import {
   getAuth, setPersistence, browserLocalPersistence, onAuthStateChanged,
   createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut,
-  sendPasswordResetEmail
+  sendPasswordResetEmail, reauthenticateWithCredential, EmailAuthProvider
 } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
 import {
   getFirestore, doc, getDoc, getDocFromServer, setDoc, runTransaction, onSnapshot, serverTimestamp
@@ -94,7 +95,7 @@ function normalizeHeaderGoalColors(raw,goalCount){
 }
 
 const defaultState = () => ({
-  version: '2.156',
+  version: '2.159',
   calendars: [
     {id:'work',name:'아도라블',color:'#bfe8c9',order:1,period:'오전',capacity:5,capacityUnknown:false,capacityByDay:Object.fromEntries([0,1,2,3,4,5,6].map(d=>[d,{hours:d===0||d===6?0:5,unknown:false}])),parentId:''},
     {id:'personal',name:'개인업무',color:'#d9d9d9',order:2,period:'오후',capacity:3,capacityUnknown:false,capacityByDay:Object.fromEntries([0,1,2,3,4,5,6].map(d=>[d,{hours:d===0||d===6?0:3,unknown:false}])),parentId:''},
@@ -452,7 +453,7 @@ function normalizeState(raw){
     }
   });
   return {
-    version: '2.156',
+    version: '2.159',
     calendars,
     timetable: normalizeTimetable(s.timetable),
     trash: Array.isArray(s.trash) ? s.trash.filter(x=>x && x.id && x.type && x.title && x.deletedAt).slice(0,50).map(x=>({...x})) : [],
@@ -4822,12 +4823,17 @@ async function openTodayWorkWindow(date=ds(new Date()),{normalWindow=false}={}){
   if(!normalWindow && !isTodayWorkPopup && window.documentPictureInPicture?.requestWindow){
     try{
       // 클릭 사용자 동작 안에서 바로 요청해야 브라우저가 허용합니다.
+      const grantUid=currentUser?.uid;
+      const grantAllowed=!!grantUid&&privacyLock.canOpenPip(grantUid);
       const pip=await window.documentPictureInPicture.requestWindow({width:455,height:740,disallowReturnToOpener:true});
       pip.document.title=`${workMemoShortDate(selected)} 업무 · 아도라블`;
       pip.document.documentElement.style.cssText='width:100%;height:100%;margin:0;overflow:hidden';
       pip.document.body.style.cssText='margin:0;width:100%;height:100%;background:#f5f7fa;overflow:hidden';
       const iframe=pip.document.createElement('iframe');
       iframe.title=`${workMemoShortDate(selected)} 날짜별 업무 목록`;
+      // One-time in-memory grant for this actual PiP iframe, from an unlocked calendar only.
+      let granted=grantAllowed;
+      pip.__calendarClaimPip=(child,uid)=>{if(!granted||uid!==grantUid||child!==iframe.contentWindow)return false;granted=false;return true;};
       iframe.src=url.href;
       iframe.style.cssText='display:block;width:100%;height:100%;border:0;margin:0;padding:0;background:#fff';
       pip.document.body.appendChild(iframe);
@@ -4854,6 +4860,7 @@ function setWorkMemoPopupDate(date,{followToday=false}={}){
   renderWorkMemoPanel();
 }
 function exitTodayWorkPopup(){
+  if(window.parent!==window){try{if(typeof window.parent.__calendarClaimPip==='function'){window.parent.close();return;}}catch{}}
   if(window.opener && !window.opener.closed){window.close();return;}
   const url=new URL(window.location.href);url.searchParams.delete('todayWorkPopup');url.searchParams.delete('workPopupDate');
   window.location.assign(url.href);
@@ -8124,7 +8131,7 @@ function scheduleSyncRetry(){
   if(!currentUser)return;
   const u=currentUser,token=activeBindId;
   serverRetryTimer=setTimeout(()=>{
-    if(currentUser?.uid===u.uid&&activeBindId===token)bindUser(u);
+    if(currentUser?.uid===u.uid&&activeBindId===token){if(document.documentElement.dataset.startupLoading)startAccount(u);else bindUser(u);}
   },12000);
 }
 async function applyServerAuthoritative(raw,reason='snapshot'){
@@ -8217,18 +8224,91 @@ function queuePendingCloudSave(){
   clearTimeout(saveTimer);saveTimer=setTimeout(()=>writeRemoteNow('save'),250);
 }
 window.addEventListener('online',()=>{
-  if(currentUser&&!syncReady)bindUser(currentUser);
+  if(currentUser&&!syncReady){if(document.documentElement.dataset.startupLoading)startAccount(currentUser);else bindUser(currentUser);}
   else queuePendingCloudSave();
 });
+// Separate policy document: no PIN verifier in calendar backups or calendar state.
+const privacyRef=u=>doc(db,'users',u.uid,'security','privacyLock');
+const privacyDefault={enabled:false,revision:0};
+const privacyShared={
+  async read(u,legacy){
+    const ref=privacyRef(u),snap=await getDocFromServer(ref);
+    if(snap.exists())return snap.data();
+    if(!legacy)return privacyDefault;
+    return runTransaction(db,async tx=>{const current=await tx.get(ref);if(current.exists())return current.data();const next={...legacy,revision:1};tx.set(ref,{...next,updatedAt:serverTimestamp()});return next;});
+  },
+  async write(u,expected,policy,mutation){
+    const ref=privacyRef(u);
+    return runTransaction(db,async tx=>{const snap=await tx.get(ref),current=snap.exists()?snap.data():privacyDefault;const rev=Number(current.revision)||0;if(rev!==expected)throw Error('다른 기기에서 잠금 설정을 변경했습니다. 다시 확인해 주세요.');const next={...policy,revision:rev+1,mutation};tx.set(ref,{...next,updatedAt:serverTimestamp()});return next;});
+  },
+  watch(u,receive){return onSnapshot(privacyRef(u),{includeMetadataChanges:true},snap=>{if(snap.metadata.fromCache||snap.metadata.hasPendingWrites)return;receive(snap.exists()?snap.data():privacyDefault);},err=>console.error('공통 잠금 설정 수신 실패',err));}
+};
+const privacyLock=initPrivacyLock({shared:privacyShared,claimPip:uid=>{if(!isTodayWorkPopup||window.parent===window)return false;try{return window.parent.__calendarClaimPip?.(window,uid)===true;}catch{return false;}},reauthenticate:(user,password)=>reauthenticateWithCredential(user,EmailAuthProvider.credential(user.email,password))});
+let startupEpoch=0, privacyReadyUid=null, startupRun=null;
+const startupMask=$('#cloudLoading');
+function showStartup(phase='policy'){
+  document.documentElement.dataset.startupLoading='true';startupMask.classList.remove('hidden');
+  $('#cloudLoadingTitle').textContent=phase==='data'?'최신 데이터 불러오는 중…':'잠금 설정 확인 중…';
+  $('#cloudLoadingDetail').textContent=phase==='data'?'서버에 저장된 최신 일정과 업무를 불러오고 있어요.':'개인정보 보호를 위해 잠금 설정을 먼저 확인하고 있어요.';
+  $('#cloudLoadingActions').hidden=true;
+}
+function finishStartup(){startupMask.classList.add('hidden');delete document.documentElement.dataset.startupLoading;}
+function startAccount(user){
+  if(startupRun?.uid===user.uid)return startupRun.promise;
+  const ticket=++startupEpoch;
+  showStartup();
+  const run={uid:user.uid,promise:null};startupRun=run;
+  run.promise=(async()=>{
+    try{
+      if(privacyReadyUid!==user.uid){
+        privacyReadyUid=null;
+        await privacyLock.setUser(user);
+        if(ticket!==startupEpoch)return;
+        privacyReadyUid=user.uid;
+      }
+      // Wait without reading any local calendar cache or fetching calendar data.
+      // An approved PiP inherits the unlocked parent's authorization as before.
+      while(!privacyLock.canLoad(user.uid)){
+        if(!await privacyLock.waitForAccess(user.uid)||ticket!==startupEpoch)return;
+      }
+      if(ticket!==startupEpoch||auth.currentUser?.uid!==user.uid)return;
+      showStartup('data');
+      await bindUser(user);
+      if(ticket!==startupEpoch)return;
+      if(!syncReady)throw Error('최신 일정 확인 실패');
+      // If the device locked again during the network read, keep the mask until unlocked.
+      while(!privacyLock.canLoad(user.uid)){
+        if(!await privacyLock.waitForAccess(user.uid)||ticket!==startupEpoch)return;
+      }
+      if(ticket===startupEpoch)finishStartup();
+    }catch(err){
+      if(ticket!==startupEpoch)return;
+      console.error('초기 잠금/데이터 확인 실패',err);
+      $('#cloudLoadingTitle').textContent='최신 데이터 또는 잠금 설정을 확인하지 못했어요.';
+      $('#cloudLoadingDetail').textContent='개인정보 보호를 위해 화면을 숨겼습니다. 인터넷 연결 후 다시 시도해 주세요.';
+      $('#cloudLoadingActions').hidden=false;
+    }finally{if(startupRun===run)startupRun=null;}
+  })();
+  return run.promise;
+}
+$('#cloudLoadingRetry').onclick=()=>{if(auth.currentUser)startAccount(auth.currentUser);};
+$('#cloudLoadingLogout').onclick=()=>signOut(auth).catch(console.error);
 onAuthStateChanged(auth,async user=>{
   if(user){
-    closeDialog($('#authDlg')); $('#authPassword').value='';
-    $('#cloudLoading').classList.remove('hidden');
-    try{ await bindUser(user); } finally { $('#cloudLoading').classList.add('hidden'); }
+    showStartup();closeDialog($('#authDlg'));$('#authPassword').value='';
+    if(currentUser&&currentUser.uid!==user.uid){
+      clearTimeout(serverRetryTimer);clearTimeout(saveTimer);++activeBindId;
+      if(unsubscribeDoc){unsubscribeDoc();unsubscribeDoc=null;}
+      currentUser=null;syncReady=false;remoteRef=null;state=defaultState();
+    }
+    await startAccount(user);
   }else{
-    clearTimeout(serverRetryTimer);++activeBindId;currentUser=null;syncReady=false;remoteRef=null;lastFirebaseSavedAt=null;lastLocalSavedAt=null;localDirty=false;writeInFlight=false;cloudRevision=0;cloudLegacyStamp='';syncWritePromise=null;syncConflictHold=false;confirmedBase=null;conflictPending=null;lastSyncErrorDetail='';
+    const ticket=++startupEpoch;startupRun=null;privacyReadyUid=null;showStartup();
+    clearTimeout(serverRetryTimer);clearTimeout(saveTimer);++activeBindId;currentUser=null;syncReady=false;remoteRef=null;lastFirebaseSavedAt=null;lastLocalSavedAt=null;localDirty=false;writeInFlight=false;cloudRevision=0;cloudLegacyStamp='';syncWritePromise=null;syncConflictHold=false;confirmedBase=null;conflictPending=null;lastSyncErrorDetail='';
     if(unsubscribeDoc){unsubscribeDoc();unsubscribeDoc=null;}
-    state=defaultState();render();authMessage('');setSyncStatus('로그인 필요','offline');openDialog($('#authDlg'));
+    await privacyLock.setUser(null);
+    if(ticket!==startupEpoch)return;
+    state=defaultState();render();authMessage('');setSyncStatus('로그인 필요','offline');openDialog($('#authDlg'));finishStartup();
   }
 });
 
@@ -8257,7 +8337,7 @@ function downloadBackup(){
   const now=new Date();
   const payload={
     type:'my-calendar-backup',
-    appVersion:'2.156',
+    appVersion:'2.159',
     exportedAt:now.toISOString(),
     accountEmail:currentUser.email||'',
     state
