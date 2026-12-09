@@ -1,6 +1,6 @@
-import { initPrivacyLock } from './privacy-lock.js?v=2.159';
-import { createTimetableFeature, defaultTimetable, normalizeTimetable } from './timetable.js?v=2.159';
-import { createEventPhotoManager, normalizeEventPhotos } from './event-photos.js?v=2.159';
+import { initPrivacyLock } from './privacy-lock.js?v=2.160';
+import { createTimetableFeature, defaultTimetable, normalizeTimetable } from './timetable.js?v=2.160';
+import { createEventPhotoManager, normalizeEventPhotos } from './event-photos.js?v=2.160';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
 import {
   getAuth, setPersistence, browserLocalPersistence, onAuthStateChanged,
@@ -95,7 +95,7 @@ function normalizeHeaderGoalColors(raw,goalCount){
 }
 
 const defaultState = () => ({
-  version: '2.159',
+  version: '2.160',
   calendars: [
     {id:'work',name:'아도라블',color:'#bfe8c9',order:1,period:'오전',capacity:5,capacityUnknown:false,capacityByDay:Object.fromEntries([0,1,2,3,4,5,6].map(d=>[d,{hours:d===0||d===6?0:5,unknown:false}])),parentId:''},
     {id:'personal',name:'개인업무',color:'#d9d9d9',order:2,period:'오후',capacity:3,capacityUnknown:false,capacityByDay:Object.fromEntries([0,1,2,3,4,5,6].map(d=>[d,{hours:d===0||d===6?0:3,unknown:false}])),parentId:''},
@@ -453,7 +453,7 @@ function normalizeState(raw){
     }
   });
   return {
-    version: '2.159',
+    version: '2.160',
     calendars,
     timetable: normalizeTimetable(s.timetable),
     trash: Array.isArray(s.trash) ? s.trash.filter(x=>x && x.id && x.type && x.title && x.deletedAt).slice(0,50).map(x=>({...x})) : [],
@@ -6089,7 +6089,9 @@ window.addEventListener('storage',e=>{
   if(e.key===`myCalendarSafetyLatest:${currentUser?.uid||'guest'}`)showSafetyButton();
 });
 
-function render(){
+function render(forceStartup=false){
+  // Avoid constructing hidden calendar DOM before the authenticated server state is ready.
+  if(document.documentElement.dataset.startupLoading && forceStartup!==true)return;
   renderHeaderGoals();
   const sidebar=$('#sidebar'), main=$('#main');
   const keep={sidebarTop:sidebar?.scrollTop||0,sidebarLeft:sidebar?.scrollLeft||0,mainTop:main?.scrollTop||0,mainLeft:main?.scrollLeft||0};
@@ -8147,7 +8149,17 @@ async function applyServerAuthoritative(raw,reason='snapshot'){
   lastSyncErrorDetail='';
   setSyncStatus(`✓ 서버 ${cloudClockLabel(lastFirebaseSavedAt)}`,'saved');
 }
-async function bindUser(user){
+// Bound only the initial server read; the Firestore SDK may still finish a late
+// request, but that result cannot enter this binding's state or trigger a write.
+async function readInitialCalendar(ref,timeoutMs=20000){
+  let timer;
+  try{
+    return await Promise.race([getDocFromServer(ref),new Promise((_,reject)=>{
+      timer=setTimeout(()=>{const e=Error('서버 응답 시간 초과');e.code='startup-timeout';reject(e);},timeoutMs);
+    })]);
+  }finally{clearTimeout(timer);}
+}
+async function bindUser(user,{startup=false}={}){
   const myBind=++activeBindId;
   clearTimeout(serverRetryTimer);serverRetryTimer=null;
   currentUser=user;syncReady=false;applyingRemote=false;writeInFlight=false;
@@ -8156,26 +8168,30 @@ async function bindUser(user){
   lastFirebaseSavedAt=null;
   clearTimeout(saveTimer);saveTimer=null;
   if(unsubscribeDoc){unsubscribeDoc();unsubscribeDoc=null;}
-  // Show the cached state while loading; it is never used to overwrite a
-  // server document that already exists.
-  state=loadLocal();render();showSafetyButton();
+  // On initial access, request the authoritative server document first.
+  // Only deserialize the device cache if that document truly does not exist.
+  // Visible reconnects retain the previous behavior.
+  if(!startup){state=loadLocal();render();}
+  showSafetyButton();
   $('#accountEmail').textContent=user.email||'';
   remoteRef=doc(db,'users',user.uid,'calendar','main');
   const ref=remoteRef;
   setSyncStatus('서버 최신 데이터 확인 중…','loading');
   try{
-    const snap=await getDocFromServer(ref);
+    const snap=await (startup?readInitialCalendar(ref):getDocFromServer(ref));
     if(myBind!==activeBindId||currentUser?.uid!==user.uid)return;
     if(snap.exists()){
       await applyServerAuthoritative(snap.data(),'initial');
     }else{
       // Only when there is no server document may a first-time account
       // initialize it. It still uses a conditional transaction.
+      if(startup)state=loadLocal();
       syncReady=true;
       localDirty=true;
       localEditSeq++;
       const ok=await writeRemoteNow('first');
-      if(!ok)return;
+      if(myBind!==activeBindId||currentUser?.uid!==user.uid)return;
+      if(!ok){syncReady=false;scheduleSyncRetry();return;}
     }
     if(myBind!==activeBindId||currentUser?.uid!==user.uid)return;
     unsubscribeDoc=onSnapshot(ref,{includeMetadataChanges:true},snap2=>{
@@ -8273,19 +8289,22 @@ function startAccount(user){
       }
       if(ticket!==startupEpoch||auth.currentUser?.uid!==user.uid)return;
       showStartup('data');
-      await bindUser(user);
+      const slowTimer=setTimeout(()=>{
+        if(ticket===startupEpoch)$('#cloudLoadingDetail').textContent='서버 응답이 평소보다 늦어지고 있어요. 최신본을 확인한 후 화면을 표시합니다.';
+      },5000);
+      try{await bindUser(user,{startup:true});}finally{clearTimeout(slowTimer);}
       if(ticket!==startupEpoch)return;
       if(!syncReady)throw Error('최신 일정 확인 실패');
       // If the device locked again during the network read, keep the mask until unlocked.
       while(!privacyLock.canLoad(user.uid)){
         if(!await privacyLock.waitForAccess(user.uid)||ticket!==startupEpoch)return;
       }
-      if(ticket===startupEpoch)finishStartup();
+      if(ticket===startupEpoch){render(true);finishStartup();}
     }catch(err){
       if(ticket!==startupEpoch)return;
       console.error('초기 잠금/데이터 확인 실패',err);
       $('#cloudLoadingTitle').textContent='최신 데이터 또는 잠금 설정을 확인하지 못했어요.';
-      $('#cloudLoadingDetail').textContent='개인정보 보호를 위해 화면을 숨겼습니다. 인터넷 연결 후 다시 시도해 주세요.';
+      $('#cloudLoadingDetail').textContent='개인정보 보호를 위해 화면을 숨겼습니다. 인터넷 연결을 확인하고 다시 시도해 주세요.';
       $('#cloudLoadingActions').hidden=false;
     }finally{if(startupRun===run)startupRun=null;}
   })();
@@ -8308,7 +8327,7 @@ onAuthStateChanged(auth,async user=>{
     if(unsubscribeDoc){unsubscribeDoc();unsubscribeDoc=null;}
     await privacyLock.setUser(null);
     if(ticket!==startupEpoch)return;
-    state=defaultState();render();authMessage('');setSyncStatus('로그인 필요','offline');openDialog($('#authDlg'));finishStartup();
+    state=defaultState();render(true);authMessage('');setSyncStatus('로그인 필요','offline');openDialog($('#authDlg'));finishStartup();
   }
 });
 
@@ -8337,7 +8356,7 @@ function downloadBackup(){
   const now=new Date();
   const payload={
     type:'my-calendar-backup',
-    appVersion:'2.159',
+    appVersion:'2.160',
     exportedAt:now.toISOString(),
     accountEmail:currentUser.email||'',
     state
@@ -8397,4 +8416,3 @@ $('#restoreFile').onchange=e=>restoreBackupFile(e.target.files?.[0]);
 const timetableFeature=createTimetableFeature({getState:()=>state,save:()=>save(),buildOccurrenceMap,getCursorDate:()=>ds(cursor),onTrash:trashLog});
 timetableFeature.init();
 loadHolidayData();
-render();
