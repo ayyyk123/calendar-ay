@@ -62,7 +62,7 @@ export function workHoursState(v,now=new Date()){
 export function initPrivacyLock({reauthenticate,shared,claimPip=()=>false}){
   const $=id=>document.getElementById(id), lock=$('privacyLockDlg'), settings=$('privacySettingsDlg'), root=document.documentElement;
   let user=null, config=null, locked=false, busy=false, settingsBusy=false, hiddenAt=0, lastActivity=Date.now(), timer=0, cooldownTimer=0, epoch=0, mode='pin';
-  let revision=-1, unsubscribe=null, pendingMutation=null, generation=0, pipExempt=false, wasExempt=false;
+  let revision=-1, unsubscribe=null, pendingMutation=null, generation=0, pipExempt=false, wasExempt=false, keepUnlocked=false;
   // Initial calendar loading waits for the policy and actual unlock, not just policy retrieval.
   const accessWaiters=new Set();
   const canLoad=uid=>!!user&&user.uid===uid&&revision>=0&&!locked;
@@ -80,7 +80,7 @@ export function initPrivacyLock({reauthenticate,shared,claimPip=()=>false}){
   function normalize(v){return v?.enabled&&v.pin?.hash&&v.pin?.salt?{pin:v.pin,delay:[0,1,5,10].includes(v.delay)?v.delay:0,workHours:normalizeWorkHours(v.workHours),...(readFace()?{face:readFace()}:{})}:null;}
   function applyPolicy(v,{initial=false,own=false}={}){
     const rev=Number(v?.revision)||0;if(!initial&&rev<=revision)return;
-    revision=rev;config=normalize(v);if(!config)wasExempt=false;updateIndicator();
+    revision=rev;config=normalize(v);if(!config){wasExempt=false;keepUnlocked=false;}updateIndicator();
     if(!config){if(locked)unlock();clearTimeout(timer);settleAccess();return;}
     if(pipExempt){clearTimeout(timer);return;}
     if(initial||!own){if(locked){epoch++;busy=false;setMode(config.face&&canFace()?'face':'pin');updateCooldown();}else lockNow();}
@@ -101,16 +101,16 @@ export function initPrivacyLock({reauthenticate,shared,claimPip=()=>false}){
   const close=d=>{if(d.open)d.close();};
   const visible=(id,yes)=>{$(id).hidden=!yes;};
   const canFace=()=>!!((/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1))&&window.isSecureContext&&window.PublicKeyCredential&&navigator.credentials&&crypto.subtle);
-  function updateIndicator(){visible('privacyQuickLock',!!config&&!pipExempt);$('privacySettingsSummary').textContent=config?(config.face?'PIN · 패스키 사용 중':'PIN 사용 중'):'사용 안 함';}
+  function updateIndicator(){visible('privacyQuickLock',!!config&&!pipExempt);visible('privacyKeepUnlocked',!!config&&!pipExempt&&!locked);const hold=$('privacyKeepUnlocked');hold.setAttribute('aria-pressed',String(keepUnlocked));const label=keepUnlocked?'잠금 해제 유지 중 · 누르면 유지 해제':'잠금 해제 유지 · 누르면 자동 잠금 일시 중지';hold.title=label;hold.setAttribute('aria-label',label);$('privacySettingsSummary').textContent=config?(config.face?'PIN · 패스키 사용 중':'PIN 사용 중'):'사용 안 함';}
   function renderDots(){const n=$('privacyPIN').value.length;document.querySelectorAll('#privacyDots i').forEach((e,i)=>e.classList.toggle('filled',i<n));}
   function clearPIN(){$('privacyPIN').value='';renderDots();}
   function setMode(next){mode=next;clearPIN();$('privacyRecoveryPassword').value='';visible('privacyPINForm',next==='pin');visible('privacyFacePanel',next==='face');visible('privacyRecoveryForm',next==='recovery');visible('privacyForgot',next!=='recovery');visible('privacyBack',next==='recovery');visible('privacyUseFace',next==='pin'&&!!config?.face&&canFace());msg();}
   function remaining(){return Math.max(0,Math.ceil(((getAttempts().until||0)-Date.now())/1000));}
   function updateCooldown(){clearTimeout(cooldownTimer);if(!locked)return;const s=remaining();$('privacyPIN').disabled=busy||s>0;$('privacyPINSubmit').disabled=busy||s>0;document.querySelectorAll('#privacyKeypad button').forEach(b=>b.disabled=busy||s>0);if(s){msg(`입력 제한 · ${s}초 후 다시 시도해 주세요.`);cooldownTimer=setTimeout(updateCooldown,1000);}else if($('privacyLockMessage').textContent.startsWith('입력 제한'))msg();}
-  function lockNow(){if(!user||!config||locked||pipExempt)return;locked=true;wasExempt=false;epoch++;busy=false;settingsBusy=false;clearTimeout(timer);close(settings);$('privacySettingsForm').reset();$('privacyRecoveryForm').reset();root.dataset.privacyLocked='true';setMode(config.face&&canFace()?'face':'pin');show(lock);updateCooldown();}
-  function unlock(){locked=false;epoch++;busy=false;clearTimeout(cooldownTimer);resetAttempts();clearPIN();$('privacyRecoveryPassword').value='';close(lock);delete root.dataset.privacyLocked;lastActivity=Date.now();hiddenAt=document.hidden?Date.now():0;wasExempt=false;schedule();settleAccess();}
+  function lockNow(){if(!user||!config||locked||pipExempt)return;locked=true;keepUnlocked=false;wasExempt=false;updateIndicator();epoch++;busy=false;settingsBusy=false;clearTimeout(timer);close(settings);$('privacySettingsForm').reset();$('privacyRecoveryForm').reset();root.dataset.privacyLocked='true';setMode(config.face&&canFace()?'face':'pin');show(lock);updateCooldown();}
+  function unlock(){locked=false;keepUnlocked=false;updateIndicator();epoch++;busy=false;clearTimeout(cooldownTimer);resetAttempts();clearPIN();$('privacyRecoveryPassword').value='';close(lock);delete root.dataset.privacyLocked;lastActivity=Date.now();hiddenAt=document.hidden?Date.now():0;wasExempt=false;schedule();settleAccess();}
   function schedule({returning=false}={}){
-    clearTimeout(timer);if(!config||locked||!user||settingsBusy||pipExempt)return;
+    clearTimeout(timer);if(!config||locked||!user||settingsBusy||pipExempt||keepUnlocked)return;
     const now=Date.now(),work=workHoursState(config.workHours,new Date(now));
     if(work.active){wasExempt=true;timer=setTimeout(schedule,Math.max(10,work.next-now+10));return;}
     if(wasExempt){wasExempt=false;lastActivity=now;hiddenAt=document.hidden?now:0;returning=false;}
@@ -123,13 +123,20 @@ export function initPrivacyLock({reauthenticate,shared,claimPip=()=>false}){
   function activity(){if(!locked&&config){lastActivity=Date.now();schedule();}}
   for(const ev of ['pointerdown','keydown','touchstart','wheel'])document.addEventListener(ev,activity,{passive:true,capture:true});
   document.addEventListener('visibilitychange',()=>{if(document.hidden){hiddenAt=Date.now();schedule();}else{schedule({returning:true});hiddenAt=0;lastActivity=Date.now();schedule();}});
-  window.addEventListener('pagehide',()=>{if(config&&!locked)lockNow();});
-  window.addEventListener('pageshow',e=>{if(e.persisted&&config)lockNow();});
+  window.addEventListener('pagehide',()=>{if(config&&!locked&&!keepUnlocked)lockNow();});
+  window.addEventListener('pageshow',e=>{if(e.persisted&&config&&!keepUnlocked)lockNow();});
   // Any newly opened underlying modal must not cover the lock dialog.
   new MutationObserver(()=>{if(!locked)return;const dialogs=[...document.querySelectorAll('dialog[open]')];if(!lock.open){show(lock);return;}if(dialogs.some(d=>d!==lock&&!d.dataset.privacyUnder)){dialogs.filter(d=>d!==lock).forEach(d=>d.dataset.privacyUnder='1');close(lock);show(lock);}}).observe(document.body,{subtree:true,attributes:true,attributeFilter:['open']});
   document.addEventListener('close',e=>{if(e.target instanceof HTMLDialogElement)delete e.target.dataset.privacyUnder;},true);
   lock.addEventListener('cancel',e=>e.preventDefault());
   $('privacyQuickLock').onclick=lockNow;
+  // Temporary, per-document override; never saved or synced to other devices.
+  $('privacyKeepUnlocked').onclick=()=>{
+    if(!user||!config||locked||pipExempt||settingsBusy)return;
+    keepUnlocked=!keepUnlocked;updateIndicator();
+    lastActivity=Date.now();hiddenAt=document.hidden?lastActivity:0;wasExempt=false;
+    schedule();
+  };
   $('privacySettingsOpen').onclick=()=>{if(!user||locked||pipExempt)return;const dlg=$('settingsDlg');close(dlg);$('privacySettingsForm').reset();settingMsg();renderSettings();show(settings);};
   function renderSettings(){if(!settingsBusy)settings.querySelectorAll('button,input,select').forEach(e=>e.disabled=false);visible('privacyCurrentPINWrap',!!config);visible('privacyDisable',!!config);visible('privacyFaceEnable',!!config&&!config.face&&canFace());visible('privacyFaceRemove',!!config?.face);$('privacyDelay').value=String(config?.delay??0);const w=normalizeWorkHours(config?.workHours);$('privacyWorkEnabled').checked=w.enabled;$('privacyWorkStart').value=w.start;$('privacyWorkEnd').value=w.end;settings.querySelectorAll('[name=privacyWorkDay]').forEach(e=>e.checked=w.days.includes(Number(e.value)));toggleHours();$('privacyPINSettingsTitle').textContent=config?'PIN 변경':'6자리 PIN 설정';$('privacySettingsState').textContent=config?(config.face?'PIN 및 기기 인증 사용 중':'PIN 잠금 사용 중'):'잠금이 꺼져 있습니다.';}
   function toggleHours(){visible('privacyWorkFields',$('privacyWorkEnabled').checked);}
@@ -158,7 +165,7 @@ export function initPrivacyLock({reauthenticate,shared,claimPip=()=>false}){
     if(canLoad(uid))return Promise.resolve(true);
     return new Promise(resolve=>accessWaiters.add({uid,resolve}));
   },canOpenPip(uid){return !!user&&user.uid===uid&&!locked&&!pipExempt&&revision>=0&&!root.dataset.startupLoading;},async setUser(u){
-    const gen=++generation;settleAccess(true);epoch++;if(unsubscribe){unsubscribe();unsubscribe=null;}clearTimeout(timer);clearTimeout(cooldownTimer);locked=false;busy=false;settingsBusy=false;pendingMutation=null;revision=-1;close(lock);close(settings);delete root.dataset.privacyLocked;user=u;config=null;wasExempt=false;pipExempt=!!u&&claimPip(u.uid);updateIndicator();if(!u)return;
+    const gen=++generation;settleAccess(true);epoch++;if(unsubscribe){unsubscribe();unsubscribe=null;}clearTimeout(timer);clearTimeout(cooldownTimer);locked=false;busy=false;settingsBusy=false;pendingMutation=null;revision=-1;close(lock);close(settings);delete root.dataset.privacyLocked;user=u;config=null;wasExempt=false;keepUnlocked=false;pipExempt=!!u&&claimPip(u.uid);updateIndicator();if(!u)return;
     const legacy=readLegacy();
     const initial=await shared.read(u,legacy?{enabled:true,pin:legacy.pin,delay:legacy.delay===30?10:[0,1,5,10].includes(legacy.delay)?legacy.delay:0}:null);
     if(gen!==generation)return;

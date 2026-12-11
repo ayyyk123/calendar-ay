@@ -1,6 +1,6 @@
-import { initPrivacyLock } from './privacy-lock.js?v=2.162';
-import { createTimetableFeature, defaultTimetable, normalizeTimetable } from './timetable.js?v=2.162';
-import { createEventPhotoManager, normalizeEventPhotos } from './event-photos.js?v=2.162';
+import { initPrivacyLock } from './privacy-lock.js?v=2.163';
+import { createTimetableFeature, defaultTimetable, normalizeTimetable } from './timetable.js?v=2.163';
+import { createEventPhotoManager, normalizeEventPhotos } from './event-photos.js?v=2.163';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
 import {
   getAuth, setPersistence, browserLocalPersistence, onAuthStateChanged,
@@ -95,7 +95,7 @@ function normalizeHeaderGoalColors(raw,goalCount){
 }
 
 const defaultState = () => ({
-  version: '2.162',
+  version: '2.163',
   calendars: [
     {id:'work',name:'아도라블',color:'#bfe8c9',order:1,period:'오전',capacity:5,capacityUnknown:false,capacityByDay:Object.fromEntries([0,1,2,3,4,5,6].map(d=>[d,{hours:d===0||d===6?0:5,unknown:false}])),parentId:''},
     {id:'personal',name:'개인업무',color:'#d9d9d9',order:2,period:'오후',capacity:3,capacityUnknown:false,capacityByDay:Object.fromEntries([0,1,2,3,4,5,6].map(d=>[d,{hours:d===0||d===6?0:3,unknown:false}])),parentId:''},
@@ -453,7 +453,7 @@ function normalizeState(raw){
     }
   });
   return {
-    version: '2.162',
+    version: '2.163',
     calendars,
     timetable: normalizeTimetable(s.timetable),
     trash: Array.isArray(s.trash) ? s.trash.filter(x=>x && x.id && x.type && x.title && x.deletedAt).slice(0,50).map(x=>({...x})) : [],
@@ -8417,7 +8417,7 @@ function downloadBackup(){
   const now=new Date();
   const payload={
     type:'my-calendar-backup',
-    appVersion:'2.162',
+    appVersion:'2.163',
     exportedAt:now.toISOString(),
     accountEmail:currentUser.email||'',
     state
