@@ -1,6 +1,6 @@
-import { initPrivacyLock } from './privacy-lock.js?v=2.161';
-import { createTimetableFeature, defaultTimetable, normalizeTimetable } from './timetable.js?v=2.161';
-import { createEventPhotoManager, normalizeEventPhotos } from './event-photos.js?v=2.161';
+import { initPrivacyLock } from './privacy-lock.js?v=2.162';
+import { createTimetableFeature, defaultTimetable, normalizeTimetable } from './timetable.js?v=2.162';
+import { createEventPhotoManager, normalizeEventPhotos } from './event-photos.js?v=2.162';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
 import {
   getAuth, setPersistence, browserLocalPersistence, onAuthStateChanged,
@@ -95,7 +95,7 @@ function normalizeHeaderGoalColors(raw,goalCount){
 }
 
 const defaultState = () => ({
-  version: '2.161',
+  version: '2.162',
   calendars: [
     {id:'work',name:'아도라블',color:'#bfe8c9',order:1,period:'오전',capacity:5,capacityUnknown:false,capacityByDay:Object.fromEntries([0,1,2,3,4,5,6].map(d=>[d,{hours:d===0||d===6?0:5,unknown:false}])),parentId:''},
     {id:'personal',name:'개인업무',color:'#d9d9d9',order:2,period:'오후',capacity:3,capacityUnknown:false,capacityByDay:Object.fromEntries([0,1,2,3,4,5,6].map(d=>[d,{hours:d===0||d===6?0:3,unknown:false}])),parentId:''},
@@ -453,7 +453,7 @@ function normalizeState(raw){
     }
   });
   return {
-    version: '2.161',
+    version: '2.162',
     calendars,
     timetable: normalizeTimetable(s.timetable),
     trash: Array.isArray(s.trash) ? s.trash.filter(x=>x && x.id && x.type && x.title && x.deletedAt).slice(0,50).map(x=>({...x})) : [],
@@ -5464,6 +5464,8 @@ function openWorkMemo(date=ds(new Date())){
   workMemoDate=isTodayWorkPopup?target:ds(add(parse(target),-1));
   if(!isTodayWorkPopup){wmLoadSelectedDays();if(wmSelectedBoardDates?.length)workMemoDate=wmSelectedBoardDates[0];}
   wmDatePickerVisible=false;
+  // Opening the board afresh restores memo defaults without changing other folds.
+  if(!workMemoVisible)wmClearNoteFolds();
   workMemoVisible=true;workMemoMissedDates.clear();
   $('#workMemoPanel')?.classList.remove('hidden');
   document.body.classList.add('wmBoardActive');
@@ -5479,6 +5481,10 @@ function closeWorkMemo(){
 // 체크한 뒤 다시 렌더링되어도 각 날짜, 업무 종류, 세부 체크리스트의 접힘 상태를 유지합니다.
 const wmDisclosureStates = new Map();
 function wmFoldOpen(key,defaultOpen=true){return (wmDisclosureStates.has(key)?wmDisclosureStates.get(key):defaultOpen)?' open':'';}
+function wmClearNoteFolds(visibleDates=[]){
+  const visible=new Set(visibleDates);
+  for(const key of wmDisclosureStates.keys())if(key.startsWith('note|')&&!visible.has(key.slice(5)))wmDisclosureStates.delete(key);
+}
 function wmFitNote(area){if(!area||!area.getClientRects().length)return;area.style.height='auto';area.style.height=(area.scrollHeight+area.offsetHeight-area.clientHeight)+'px';}
 function wmRememberDisclosureToggle(event){
   const details=event.target;
@@ -5569,7 +5575,7 @@ function workMemoDayCard(date){
     ${missed}
     ${sections}
     ${activeMoved.length?`<details class="wmHistory"><summary>다른 날짜로 옮긴 일 ${activeMoved.length}건</summary>${activeMoved.map(x=>`<div>${esc(x.title)} → ${esc(workMemoShortDate(x.toDate))}</div>`).join('')}</details>`:''}
-    <details class="wmSection wmNoteSection" data-wm-fold-key="${esc(`note|${date}`)}"${wmFoldOpen(`note|${date}`,false)}><summary class="wmSectionTitle">메모</summary><textarea rows="1" data-wm-note="${date}" placeholder="그날의 메모를 자유롭게 작성">${esc(n.freeText)}</textarea></details>
+    <details class="wmSection wmNoteSection" data-wm-fold-key="${esc(`note|${date}`)}"${wmFoldOpen(`note|${date}`,!!n.freeText.trim())}><summary class="wmSectionTitle">메모</summary><textarea rows="1" data-wm-note="${date}" placeholder="그날의 메모를 자유롭게 작성">${esc(n.freeText)}</textarea></details>
     </div></article>`;
 }
 function renderWorkMemoPanel(){
@@ -5584,6 +5590,7 @@ function renderWorkMemoPanel(){
     if(area)dayScrolls.set(card.dataset.wmDate,{top:area.scrollTop,left:area.scrollLeft});
   });
   const dates=wmVisibleDates(),days=dates.length;
+  wmClearNoteFolds(dates);
   const custom=!isTodayWorkPopup&&!!wmSelectedBoardDates?.length;
   $('#wmBoardRange').textContent=isTodayWorkPopup?`${workMemoShortDate(dates[0])} (${['일','월','화','수','목','금','토'][parse(dates[0]).getDay()]})`:custom?`선택 ${days}일`:`${workMemoShortDate(dates[0])} – ${workMemoShortDate(dates[days-1])}`;
   $('#wmBoardRange').title=custom?dates.join(' · '):'';
@@ -8410,7 +8417,7 @@ function downloadBackup(){
   const now=new Date();
   const payload={
     type:'my-calendar-backup',
-    appVersion:'2.161',
+    appVersion:'2.162',
     exportedAt:now.toISOString(),
     accountEmail:currentUser.email||'',
     state
