@@ -4996,3 +4996,86 @@ body.wmBoardPointerSorting,body.wmBoardPointerSorting *{user-select:none!importa
 .paymentPendingFooter{display:flex;justify-content:flex-end;margin-top:14px}
 .paymentPendingFooter button{font-weight:500;padding:7px 18px;border-color:#dce4df}
 @media(max-width:760px){#paymentPendingDlg{padding:14px}#paymentPendingRows{max-height:55dvh}.paymentPendingRow{gap:6px}.paymentPendingAction{min-height:44px}.paymentPendingInfo{font-size:13px}}
+
+/* v2.164 — fixed date/view/work group, responsive without DOM moves. */
+body:not(.todayWorkPopup)>header.calendarHeader{
+  box-sizing:border-box!important;display:grid!important;position:relative!important;
+  height:auto!important;min-height:52px!important;align-items:center!important;align-content:center!important;
+  grid-template-columns:auto minmax(0,1fr) auto auto auto!important;
+  grid-template-rows:auto!important;grid-template-areas:"brand goal controls status shortcuts"!important;
+  padding:5px 8px!important;gap:4px 8px!important;overflow:visible!important;
+}
+body:not(.todayWorkPopup)>header.calendarHeader .brand{grid-area:brand!important;justify-self:start!important;margin:0!important;white-space:nowrap!important;min-width:0!important}
+body:not(.todayWorkPopup)>header.calendarHeader #headerGoals{grid-area:goal!important;justify-self:stretch!important;width:100%!important;min-width:0!important;margin:0!important;justify-content:flex-start!important}
+body:not(.todayWorkPopup)>header.calendarHeader #headerGoalsHighlight{align-items:flex-start!important}
+.calendarHeader .calendarControlSet{grid-area:controls;display:flex;align-items:center;justify-content:center;gap:10px;min-width:0;justify-self:center;position:relative}
+.calendarHeader .calendarDateRow,.calendarHeader .calendarViewRow{display:flex;align-items:center;justify-content:center;gap:6px;min-width:0;white-space:nowrap}
+body:not(.todayWorkPopup)>header.calendarHeader #range{display:block!important;position:static!important;flex:0 1 auto!important;width:auto!important;min-width:0!important;max-width:none!important;margin:0!important;padding:0!important;white-space:nowrap!important;font-size:12px!important;line-height:1.2!important;color:#202632!important;text-align:center!important}
+body:not(.todayWorkPopup)>header.calendarHeader .dateNavButtons{display:inline-flex!important;flex:none!important;align-items:center!important;gap:0!important;width:auto!important;min-width:0!important;margin:0!important}
+body:not(.todayWorkPopup)>header.calendarHeader .dateNavButtons button{height:29px!important;min-height:29px!important;width:23px!important;min-width:23px!important;padding:0!important;margin:0!important;border:1px solid #c9c9c9!important;border-radius:0!important;background:#fff!important;color:#333!important;font-size:12px!important}
+body:not(.todayWorkPopup)>header.calendarHeader .dateNavButtons button+button{border-left:0!important}
+body:not(.todayWorkPopup)>header.calendarHeader .dateNavButtons #today{width:41px!important;min-width:41px!important}
+body:not(.todayWorkPopup)>header.calendarHeader #jumpDateBtn{display:none!important}
+body:not(.todayWorkPopup)>header.calendarHeader #currentViewWrap{display:inline-flex!important;position:relative!important;inset:auto!important;transform:none!important;flex:none!important;margin:0!important;width:auto!important;max-width:none!important;min-width:0!important;z-index:21!important}
+body:not(.todayWorkPopup)>header.calendarHeader .primaryViewButtons{display:inline-flex!important;align-items:stretch!important;gap:0!important;border:1px solid #c9c9c9!important;background:#fff!important;width:auto!important;min-width:0!important}
+body:not(.todayWorkPopup)>header.calendarHeader .primaryViewBtn{display:inline-flex!important;align-items:center!important;justify-content:center!important;flex:0 0 25px!important;width:25px!important;min-width:25px!important;max-width:25px!important;height:28px!important;min-height:28px!important;padding:0!important;margin:0!important;line-height:1!important;border:0!important;border-right:1px solid #c9c9c9!important;border-radius:0!important;background:#fff!important;color:#202020!important;font-size:12px!important;font-weight:500!important;box-shadow:none!important;white-space:nowrap!important}
+body:not(.todayWorkPopup)>header.calendarHeader .primaryViewBtn:last-child{border-right:0!important}
+body:not(.todayWorkPopup)>header.calendarHeader .primaryViewBtn.on{background:#6758e9!important;color:#fff!important;border-color:#6758e9!important}
+body:not(.todayWorkPopup)>header.calendarHeader .primaryViewBtn.weekCompactActive{box-shadow:inset 0 -2px 0 currentColor!important}
+body:not(.todayWorkPopup)>header.calendarHeader .primaryViewBtn svg{display:block;flex:none}
+body:not(.todayWorkPopup)>header.calendarHeader #workMemoOpenBtn{display:inline-flex!important;align-items:center!important;justify-content:center!important;gap:3px!important;flex:0 0 auto!important;min-width:55px!important;width:auto!important;max-width:none!important;height:29px!important;min-height:29px!important;padding:0 6px!important;margin:0!important;white-space:nowrap!important;font-size:12px!important}
+.calendarHeader .calendarStatusRow{grid-area:status;display:flex;align-items:center;justify-content:flex-end;gap:4px;min-width:0;white-space:nowrap}
+body:not(.todayWorkPopup)>header.calendarHeader #saveBadge{display:flex!important;flex:0 0 150px!important;width:150px!important;min-width:150px!important;max-width:150px!important;height:29px!important;box-sizing:border-box!important;font-size:10px!important;margin:0!important;padding:3px 5px!important;white-space:nowrap!important}
+body:not(.todayWorkPopup)>header.calendarHeader #saveBadgeText{white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important;min-width:0!important}
+body:not(.todayWorkPopup)>header.calendarHeader #manualSaveBtn{height:29px!important;min-height:29px!important;width:29px!important;min-width:29px!important;margin:0!important;padding:0!important;flex:none!important}
+.calendarHeader .calendarShortcutRow{grid-area:shortcuts;display:flex;align-items:center;justify-content:flex-end;gap:3px;min-width:0;white-space:nowrap}
+body:not(.todayWorkPopup)>header.calendarHeader .calendarShortcutRow>button,body:not(.todayWorkPopup)>header.calendarHeader .calendarShortcutRow>a{display:inline-flex!important;align-items:center!important;justify-content:center!important;flex:0 0 29px!important;width:29px!important;min-width:29px!important;max-width:29px!important;height:29px!important;min-height:29px!important;padding:0!important;margin:0!important;border-radius:2px!important;box-sizing:border-box!important}
+body:not(.todayWorkPopup)>header.calendarHeader #sidebarToggle{display:none!important}
+body:not(.todayWorkPopup)>.layout{height:calc(100dvh - var(--header-h))!important}
+body:not(.todayWorkPopup)>.layout aside{top:var(--header-h)!important}
+@media(min-width:761px) and (max-width:1200px){
+  body:not(.todayWorkPopup)>header.calendarHeader,body:not(.todayWorkPopup).hasHeaderGoals>header.calendarHeader{
+    grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)!important;
+    grid-template-rows:minmax(30px,auto) minmax(30px,auto)!important;
+    grid-template-areas:"brand controls status" "goal controls shortcuts"!important;
+    height:auto!important;min-height:76px!important;gap:4px 8px!important;padding:5px 8px!important;
+  }
+  .calendarHeader .calendarControlSet{flex-direction:column;gap:4px;align-self:center}
+  body:not(.todayWorkPopup)>header.calendarHeader #headerGoals{justify-content:flex-start!important}
+  body:not(.todayWorkPopup)>header.calendarHeader #saveBadge{flex-basis:168px!important;width:168px!important;min-width:168px!important;max-width:168px!important}
+}
+@media(max-width:760px){
+  body:not(.todayWorkPopup)>header.calendarHeader,body:not(.todayWorkPopup).hasHeaderGoals>header.calendarHeader{
+    grid-template-columns:auto minmax(0,1fr) auto auto!important;grid-template-rows:auto auto auto!important;
+    grid-template-areas:"brand badge save menu" "controls controls controls controls" "shortcuts shortcuts shortcuts shortcuts"!important;
+    height:auto!important;min-height:0!important;gap:4px 5px!important;padding:6px 7px!important;
+  }
+  body:not(.todayWorkPopup).hasHeaderGoals>header.calendarHeader{grid-template-rows:auto auto auto auto!important;grid-template-areas:"brand badge save menu" "controls controls controls controls" "shortcuts shortcuts shortcuts shortcuts" "goal goal goal goal"!important}
+  body:not(.todayWorkPopup)>header.calendarHeader #headerGoals{display:none!important}
+  body:not(.todayWorkPopup).hasHeaderGoals>header.calendarHeader #headerGoals{display:inline-flex!important;min-height:24px!important}
+  .calendarHeader .calendarStatusRow{display:contents}
+  body:not(.todayWorkPopup)>header.calendarHeader #saveBadge{grid-area:badge!important;width:100%!important;min-width:0!important;max-width:none!important;height:30px!important}
+  body:not(.todayWorkPopup)>header.calendarHeader #manualSaveBtn{grid-area:save!important;width:32px!important;height:30px!important}
+  body:not(.todayWorkPopup)>header.calendarHeader #sidebarToggle{display:inline-block!important;grid-area:menu!important;width:33px!important;min-width:33px!important;height:30px!important;padding:0!important}
+  .calendarHeader .calendarControlSet{flex-direction:column;gap:4px;width:100%;align-items:stretch}
+  .calendarHeader .calendarDateRow,.calendarHeader .calendarViewRow{justify-content:center}
+  .calendarHeader .calendarShortcutRow{justify-content:center;gap:5px}
+  body:not(.todayWorkPopup)>header.calendarHeader .primaryViewBtn{width:30px!important;min-width:30px!important;max-width:30px!important;flex-basis:30px!important;height:30px!important}
+  body:not(.todayWorkPopup)>header.calendarHeader #workMemoOpenBtn{height:31px!important}
+  body:not(.todayWorkPopup)>header.calendarHeader .brand{font-size:13px!important}
+}
+/* Wide reference: the time-table shortcut sits between the control set and save status. */
+@media(min-width:1201px){
+  body:not(.todayWorkPopup)>header.calendarHeader{
+    grid-template-columns:auto minmax(0,1fr) auto 29px auto repeat(5,29px)!important;
+    grid-template-areas:"brand goal controls clock status memo account diary search settings"!important;
+    column-gap:4px!important;
+  }
+  .calendarHeader .calendarShortcutRow{display:contents}
+  .calendarHeader #timetableOpenBtn{grid-area:clock}
+  .calendarHeader #naverMailShortcut{grid-area:memo}
+  .calendarHeader #accountBookShortcut{grid-area:account}
+  .calendarHeader #diaryMainShortcut{grid-area:diary}
+  .calendarHeader #searchBtn{grid-area:search}
+  .calendarHeader #settingsBtn{grid-area:settings}
+}

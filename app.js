@@ -1,6 +1,6 @@
-import { initPrivacyLock } from './privacy-lock.js?v=2.163';
-import { createTimetableFeature, defaultTimetable, normalizeTimetable } from './timetable.js?v=2.163';
-import { createEventPhotoManager, normalizeEventPhotos } from './event-photos.js?v=2.163';
+import { initPrivacyLock } from './privacy-lock.js?v=2.164';
+import { createTimetableFeature, defaultTimetable, normalizeTimetable } from './timetable.js?v=2.164';
+import { createEventPhotoManager, normalizeEventPhotos } from './event-photos.js?v=2.164';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
 import {
   getAuth, setPersistence, browserLocalPersistence, onAuthStateChanged,
@@ -95,7 +95,7 @@ function normalizeHeaderGoalColors(raw,goalCount){
 }
 
 const defaultState = () => ({
-  version: '2.163',
+  version: '2.164',
   calendars: [
     {id:'work',name:'아도라블',color:'#bfe8c9',order:1,period:'오전',capacity:5,capacityUnknown:false,capacityByDay:Object.fromEntries([0,1,2,3,4,5,6].map(d=>[d,{hours:d===0||d===6?0:5,unknown:false}])),parentId:''},
     {id:'personal',name:'개인업무',color:'#d9d9d9',order:2,period:'오후',capacity:3,capacityUnknown:false,capacityByDay:Object.fromEntries([0,1,2,3,4,5,6].map(d=>[d,{hours:d===0||d===6?0:3,unknown:false}])),parentId:''},
@@ -453,7 +453,7 @@ function normalizeState(raw){
     }
   });
   return {
-    version: '2.163',
+    version: '2.164',
     calendars,
     timetable: normalizeTimetable(s.timetable),
     trash: Array.isArray(s.trash) ? s.trash.filter(x=>x && x.id && x.type && x.title && x.deletedAt).slice(0,50).map(x=>({...x})) : [],
@@ -7946,113 +7946,23 @@ $('#headerGoalsForm').onsubmit=e=>{
 };
 
 
-// v2.115: 모바일에서는 헤더 버튼만 두 줄로 재배치한다.
-// HTML 요소 자체를 이동하므로 기존 이벤트 연결과 Firebase 데이터 처리에는 영향이 없다.
-function syncMobileHeaderToolbars(){
-  const header=document.querySelector('header');
-  const nav=header?.querySelector('nav');
-  const views=header?.querySelector('.views');
-  const top=$('#mobileToolbarMain');
-  const bottom=$('#mobileToolbarTools');
-  const range=$('#range');
-  const dateNav=header?.querySelector('.dateNavButtons');
-  const viewWrap=$('#currentViewWrap');
-  if(!header||!nav||!views||!top||!bottom||!range||!dateNav||!viewWrap) return;
-  const mobile=window.matchMedia('(max-width:760px)').matches;
-  const work=$('#workMemoOpenBtn');
-  const shortcuts=['timetableOpenBtn','naverMailShortcut','accountBookShortcut','diaryMainShortcut','searchBtn','settingsBtn']
-    .map(id=>document.getElementById(id)).filter(Boolean);
-  if(mobile){
-    [work,viewWrap].filter(Boolean).forEach(el=>top.appendChild(el));
-    [...shortcuts,range,dateNav].forEach(el=>bottom.appendChild(el));
-  }else{
-    // PC 원래 구조를 복원한다. 각각의 id와 클릭 동작은 그대로 유지된다.
-    nav.insertBefore(range,nav.firstChild);
-    const jump=$('#jumpDateBtn');
-    nav.insertBefore(dateNav,jump||viewWrap);
-    nav.appendChild(viewWrap);
-    // 작업/바로가기 원래 순서. 저장 상태와 저장 버튼은 아래에서 제 위치로 옮긴다.
-    [work,...shortcuts].filter(Boolean).forEach(el=>views.appendChild(el));
-  }
-}
-function syncSaveControlsPlacement(){
-  const header=document.querySelector('header');
-  const views=document.querySelector('header .views');
-  const badge=$('#saveBadge');
-  const saveBtn=$('#manualSaveBtn');
-  const naver=$('#naverMailShortcut');
-  const menu=$('#sidebarToggle');
-  if(!header||!views||!badge||!saveBtn) return;
-  if(window.matchMedia('(max-width:760px)').matches){
-    if(badge.parentElement!==header) header.insertBefore(badge,menu||header.children[1]||null);
-    if(saveBtn.parentElement!==header) header.insertBefore(saveBtn,menu||header.children[1]||null);
-  }else if(naver && naver.parentElement===views){
-    if(badge.parentElement!==views || badge.nextElementSibling!==saveBtn) views.insertBefore(badge,naver);
-    if(saveBtn.parentElement!==views || saveBtn.nextElementSibling!==naver) views.insertBefore(saveBtn,naver);
-  }
-}
-function syncDesktopCompactHeader(){
-  const header=document.querySelector('header');
-  const workHost=$('#desktopCompactWork');
-  const toolsHost=$('#desktopCompactTools');
-  if(!header||!workHost||!toolsHost)return;
-  // v2.121: narrowed desktop: top row title/date/status/save;
-  // bottom row view selector/work button/shortcuts. Reuse existing elements
-  // so click handlers and saved calendar data stay unchanged.
-  const compact=window.matchMedia('(min-width:761px) and (max-width:1200px)').matches;
-  if(!compact)return; // Other layouts are restored in the two sync functions above.
-  ['currentViewWrap','workMemoOpenBtn'].forEach(id=>{
-    const el=document.getElementById(id);if(el)workHost.appendChild(el);
-  });
-  ['timetableOpenBtn','naverMailShortcut','accountBookShortcut','diaryMainShortcut','searchBtn','settingsBtn'].forEach(id=>{
-    const el=document.getElementById(id);if(el)toolsHost.appendChild(el);
-  });
-  const badge=$('#saveBadge'),saveBtn=$('#manualSaveBtn');
-  if(badge && badge.parentElement!==header)header.appendChild(badge);
-  if(saveBtn && saveBtn.parentElement!==header)header.appendChild(saveBtn);
-}
-function syncHeaderGoalsPlacement(){
-  const header=document.querySelector('header'),nav=header?.querySelector('nav');
-  const goals=$('#headerGoals'),viewWrap=$('#currentViewWrap');
-  if(!header||!nav||!goals||!viewWrap)return;
-  // Wide desktop: between date controls and view buttons.
-  // Narrow desktop: second row, between view/work buttons and shortcuts.
-  // Mobile: separate short row, only when goals have been saved.
-  if(window.matchMedia('(min-width:1201px)').matches){
-    if(goals.parentElement!==nav || goals.nextElementSibling!==viewWrap)nav.insertBefore(goals,viewWrap);
-  }else if(goals.parentElement!==header){header.appendChild(goals);}
-}
-function syncHeaderResponsivePlacement(){
-  syncMobileHeaderToolbars();
-  syncSaveControlsPlacement();
-  syncDesktopCompactHeader();
-  syncHeaderGoalsPlacement();
-}
-syncHeaderResponsivePlacement();
-window.addEventListener('resize',syncHeaderResponsivePlacement,{passive:true});
-
-// Keep the calendar viewport in sync when multiple goal rows make the header taller.
-// Header sizing is intrinsic when goals are shown; the observed height is for the
-// content area and sidebar offset only (it does not control the header itself).
+// v2.164: the date, view and work controls are a permanent DOM group.
+// CSS alone changes its layout; resize never reparents controls or loses focus.
 function syncHeaderGoalsHeight(){
-  if(!document.body.classList.contains('hasHeaderGoals')){
-    document.body.style.removeProperty('--header-h');
-    return;
-  }
-  const header=document.querySelector('body > header');
-  if(!header)return;
+  const header=document.querySelector('body > header.calendarHeader');
+  if(!header || document.body.classList.contains('todayWorkPopup'))return;
   const height=Math.ceil(header.getBoundingClientRect().height);
-  if(Number.isFinite(height) && height>=48){
+  if(Number.isFinite(height) && height>0){
     const value=height+'px';
-    if(document.body.style.getPropertyValue('--header-h')!==value){
+    if(document.body.style.getPropertyValue('--header-h')!==value)
       document.body.style.setProperty('--header-h',value,'important');
-    }
   }
 }
 if(typeof ResizeObserver!=='undefined'){
-  new ResizeObserver(syncHeaderGoalsHeight).observe(document.querySelector('body > header'));
+  new ResizeObserver(syncHeaderGoalsHeight).observe(document.querySelector('body > header.calendarHeader'));
 }
 window.addEventListener('resize',()=>requestAnimationFrame(syncHeaderGoalsHeight),{passive:true});
+requestAnimationFrame(syncHeaderGoalsHeight);
 $('#jumpDate').onchange=e=>{ if(e.target.value){cursor=parse(e.target.value);render();} };
 $('#jumpDateBtn')?.addEventListener('click',()=>{ const input=$('#jumpDate'); if(!input) return; input.value=ds(cursor||new Date()); if(typeof input.showPicker==='function') input.showPicker(); else input.click(); });
 $('#diaryMainShortcut').onclick=()=>{ if(view==='diary'){ view=lastScheduleView||'week'; } else { lastScheduleView=view; view='diary'; } render(); };
@@ -8417,7 +8327,7 @@ function downloadBackup(){
   const now=new Date();
   const payload={
     type:'my-calendar-backup',
-    appVersion:'2.163',
+    appVersion:'2.164',
     exportedAt:now.toISOString(),
     accountEmail:currentUser.email||'',
     state
