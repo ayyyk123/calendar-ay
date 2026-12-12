@@ -5079,3 +5079,16 @@ body:not(.todayWorkPopup)>.layout aside{top:var(--header-h)!important}
   .calendarHeader #searchBtn{grid-area:search}
   .calendarHeader #settingsBtn{grid-area:settings}
 }
+
+/* v2.165 — restore the compact extra-week dropdown, keeping the v2.164 control group. */
+body:not(.todayWorkPopup)>header.calendarHeader #extraViewMenuToggle{
+  display:inline-flex!important;align-items:center!important;justify-content:center!important;
+  flex:0 0 21px!important;width:21px!important;min-width:21px!important;max-width:21px!important;
+  height:28px!important;min-height:28px!important;padding:0!important;margin:0!important;
+  border:0!important;border-radius:0!important;background:#fff!important;color:#202020!important;
+  font-size:12px!important;font-weight:500!important;line-height:1!important;box-shadow:none!important;
+}
+body:not(.todayWorkPopup)>header.calendarHeader #extraViewMenuToggle.on{background:#6758e9!important;color:#fff!important}
+body:not(.todayWorkPopup)>header.calendarHeader #currentViewMenu{left:auto;right:0;top:calc(100% + 6px)}
+body:not(.todayWorkPopup)>header.calendarHeader #currentViewMenu::before{left:auto;right:6px}
+@media(max-width:760px){body:not(.todayWorkPopup)>header.calendarHeader #extraViewMenuToggle{height:30px!important;min-height:30px!important}}

@@ -1,6 +1,6 @@
-import { initPrivacyLock } from './privacy-lock.js?v=2.164';
-import { createTimetableFeature, defaultTimetable, normalizeTimetable } from './timetable.js?v=2.164';
-import { createEventPhotoManager, normalizeEventPhotos } from './event-photos.js?v=2.164';
+import { initPrivacyLock } from './privacy-lock.js?v=2.165';
+import { createTimetableFeature, defaultTimetable, normalizeTimetable } from './timetable.js?v=2.165';
+import { createEventPhotoManager, normalizeEventPhotos } from './event-photos.js?v=2.165';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
 import {
   getAuth, setPersistence, browserLocalPersistence, onAuthStateChanged,
@@ -95,7 +95,7 @@ function normalizeHeaderGoalColors(raw,goalCount){
 }
 
 const defaultState = () => ({
-  version: '2.164',
+  version: '2.165',
   calendars: [
     {id:'work',name:'아도라블',color:'#bfe8c9',order:1,period:'오전',capacity:5,capacityUnknown:false,capacityByDay:Object.fromEntries([0,1,2,3,4,5,6].map(d=>[d,{hours:d===0||d===6?0:5,unknown:false}])),parentId:''},
     {id:'personal',name:'개인업무',color:'#d9d9d9',order:2,period:'오후',capacity:3,capacityUnknown:false,capacityByDay:Object.fromEntries([0,1,2,3,4,5,6].map(d=>[d,{hours:d===0||d===6?0:3,unknown:false}])),parentId:''},
@@ -453,7 +453,7 @@ function normalizeState(raw){
     }
   });
   return {
-    version: '2.164',
+    version: '2.165',
     calendars,
     timetable: normalizeTimetable(s.timetable),
     trash: Array.isArray(s.trash) ? s.trash.filter(x=>x && x.id && x.type && x.title && x.deletedAt).slice(0,50).map(x=>({...x})) : [],
@@ -7946,7 +7946,7 @@ $('#headerGoalsForm').onsubmit=e=>{
 };
 
 
-// v2.164: the date, view and work controls are a permanent DOM group.
+// v2.165: the date, view and work controls are a permanent DOM group.
 // CSS alone changes its layout; resize never reparents controls or loses focus.
 function syncHeaderGoalsHeight(){
   const header=document.querySelector('body > header.calendarHeader');
@@ -7979,12 +7979,14 @@ function setCurrentViewButtonLabel(){
     btn.setAttribute('aria-label',btn.title);
   });
   $$('#currentViewMenu [data-view]').forEach(btn=>btn.classList.toggle('on',btn.dataset.view===view));
+  $('#extraViewMenuToggle')?.classList.toggle('on',view==='3week'||view==='4week');
 }
 function setCurrentViewMenu(open,anchor=null){
   const menu=$('#currentViewMenu'), wrap=$('#currentViewWrap');
   if(!menu||!wrap) return;
   menu.classList.toggle('hidden',!open);
   wrap.setAttribute('aria-expanded', open?'true':'false');
+  $('#extraViewMenuToggle')?.setAttribute('aria-expanded',String(open));
   if(open && anchor){
     const wr=wrap.getBoundingClientRect(), ar=anchor.getBoundingClientRect();
     const center=(ar.left+ar.right)/2-wr.left;
@@ -8327,7 +8329,7 @@ function downloadBackup(){
   const now=new Date();
   const payload={
     type:'my-calendar-backup',
-    appVersion:'2.164',
+    appVersion:'2.165',
     exportedAt:now.toISOString(),
     accountEmail:currentUser.email||'',
     state
