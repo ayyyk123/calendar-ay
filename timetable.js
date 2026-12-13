@@ -33,15 +33,31 @@ export function normalizeTimetable(input){
       const vals=s.days?.[day]??s.days?.[String(day)];
       days[day]=Array.isArray(vals)?vals.slice(0,160).map(normalizeBlock).filter(Boolean):[];
     }
-    scenarios.push({id:sid,name:String(s.name||'경우의 수').slice(0,60),mode:sid==='base'?'always':(['has','not'].includes(s.mode)?s.mode:'has'),eventIds:Array.isArray(s.eventIds)?[...new Set(s.eventIds.map(String))].slice(0,50):[],priority:sid==='base'?0:Math.max(1,Math.min(9999,Number(s.priority)||10)),days});
+    scenarios.push({id:sid,name:String(s.name||'경우의 수').slice(0,60),mode:sid==='base'?'always':(['has','not','period'].includes(s.mode)?s.mode:'has'),eventIds:Array.isArray(s.eventIds)?[...new Set(s.eventIds.map(String))].slice(0,50):[],priority:sid==='base'?0:Math.max(1,Math.min(9999,Number(s.priority)||10)),...(sid!=='base'&&s.mode==='period'?{startDate:validDate(s.startDate)?s.startDate:'',endDate:validDate(s.endDate)?s.endDate:''}:{}),days});
   }
   if(!used.has('base')) scenarios.unshift({...d.scenarios[0],days:{}});
   return {version:1,range:{start,end:minutes(end)>minutes(start)?end:'23:00'},extraTicks:Array.isArray(o.extraTicks)?[...new Set(o.extraTicks.filter(t=>validTime(t)&&minutes(t)%10===0))].slice(0,120).sort((a,b)=>minutes(a)-minutes(b)):[],scenarios};
 }
+function validDate(value){
+  if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value)||value.startsWith('0000'))return false;
+  const d=new Date(value+'T00:00:00Z');return Number.isFinite(d.getTime())&&d.toISOString().slice(0,10)===value;
+}
+function monthRange(date){
+  const day=validDate(date)?date:new Date().toLocaleDateString('sv-SE');
+  const [y,m]=day.split('-').map(Number);
+  const last=new Date(Date.UTC(y,m,0)).getUTCDate();
+  return {startDate:day.slice(0,7)+'-01',endDate:day.slice(0,7)+'-'+String(last).padStart(2,'0')};
+}
+function conditionLabel(sc){
+  if(sc.id==='base')return '기본 적용';
+  if(sc.mode==='period')return `지정 기간 ${sc.startDate||'미설정'} ~ ${sc.endDate||'미설정'}`;
+  return sc.mode==='has'?'연결 일정 있음':'연결 일정 없음';
+}
 function scenarioById(data,scenarioId){return data.scenarios.find(s=>s.id===scenarioId)||data.scenarios[0];}
 function overlap(a,b){return minutes(a.start)<minutes(b.end)&&minutes(b.start)<minutes(a.end);}
-function matches(s,occurrences,existingIds){
+function matches(s,occurrences,existingIds,day){
   if(s.id==='base'||s.mode==='always')return false;
+  if(s.mode==='period')return validDate(day)&&validDate(s.startDate)&&validDate(s.endDate)&&s.startDate<=day&&day<=s.endDate;
   const ids=s.eventIds;
   if(!ids.length)return false;
   // A deleted or cancelled linked event no longer counts as present: X activates.
@@ -51,7 +67,7 @@ function matches(s,occurrences,existingIds){
 }
 export function resolveTimetableDay(data,day,occurrences=[],existingEvents=[]){
   const ids=new Set(existingEvents.map(x=>String(x.id)));
-  const candidates=data.scenarios.filter(s=>matches(s,occurrences,ids)).sort((a,b)=>b.priority-a.priority||data.scenarios.indexOf(a)-data.scenarios.indexOf(b));
+  const candidates=data.scenarios.filter(s=>matches(s,occurrences,ids,day)).sort((a,b)=>b.priority-a.priority||data.scenarios.indexOf(a)-data.scenarios.indexOf(b));
   const selected=candidates[0]||scenarioById(data,'base');
   return {scenario:selected,matched:candidates,weekday:new Date(`${day}T12:00:00`).getDay(),date:day};
 }
@@ -120,9 +136,9 @@ export function createTimetableFeature({getState,save,buildOccurrenceMap,getCurs
     const s=getCase(),days=WEEK.map(d=>s.days[d]||[]),r=minmax(days);
     const cases=data().scenarios.map(x=>`<button type="button" class="ttCaseTab ${s.id===x.id?'selected':''}" data-tt-case="${escapeHtml(x.id)}" title="${escapeHtml(x.name)}">${escapeHtml(x.name)}</button>`).join('');
     host.innerHTML=`<div class="ttWindow" role="dialog" aria-modal="true" aria-label="주간 시간표 편집">
-      <header class="ttWinHead"><div><h2>🕒 주간 시간표</h2><small>월~일 한눈에 보기 · 연결한 캘린더 일정에 따라 자동 적용</small></div><button type="button" id="ttClose" aria-label="닫기">×</button></header>
+      <header class="ttWinHead"><div><h2>🕒 주간 시간표</h2><small>월~일 한눈에 보기 · 연결 일정 또는 지정 기간에 따라 자동 적용</small></div><button type="button" id="ttClose" aria-label="닫기">×</button></header>
       <div class="ttUnifiedBar">
-        <nav class="ttCaseNav" aria-label="시간표 경우의 수" title="${escapeHtml(s.id==='base'?'다른 조건이 맞지 않으면 기본 시간표 적용':`우선순위 ${s.priority} · ${s.mode==='has'?'연결 일정 있음':'연결 일정 없음'}`)}">${cases}</nav>
+        <nav class="ttCaseNav" aria-label="시간표 경우의 수" title="${escapeHtml(s.id==='base'?'다른 조건이 맞지 않으면 기본 시간표 적용':`우선순위 ${s.priority} · ${conditionLabel(s)}`)}">${cases}</nav>
         <button type="button" id="ttManageCases" title="경우의 수 추가·수정·삭제·조건 설정">⚙ 경우의 수 관리</button>
         <button type="button" id="ttNewBlock">＋ 시간 등록</button>
         <div class="ttCopyTools"><select id="ttCopyDay" aria-label="복사할 요일">${WEEK.map(d=>`<option value="${d}">${WD[d]}요일 전체</option>`).join('')}</select><button type="button" id="ttCopyDayBtn">요일 복사</button></div>
@@ -338,7 +354,7 @@ export function createTimetableFeature({getState,save,buildOccurrenceMap,getCurs
     return `${shown.map(e=>`<label class="ttLinkItem"><input type="checkbox" value="${escapeHtml(e.id)}" ${selectedIds.has(String(e.id))?'checked':''}><span>${escapeHtml(e.title)} <small>${escapeHtml(e.repeat!=='none'?'↻ 반복 · '+e.date:e.date)}</small></span></label>`).join('')||'<p class="ttMuted">일치하는 캘린더 일정이 없어.</p>'}${rows.length>100?'<p class="ttMuted">100개까지만 표시 중이야. 검색어를 더 입력해 줘.</p>':''}`;
   }
   function openManageList(){
-    const rows=data().scenarios.map(sc=>`<div class="ttManageItem"><div><strong>${escapeHtml(sc.name)}</strong><small>${sc.id==='base'?'기본 적용':`${sc.mode==='has'?'일정 있음':'일정 없음'} · 우선순위 ${sc.priority} · 연결 ${sc.eventIds.length}개`}</small></div><button type="button" data-tt-manage-item="${escapeHtml(sc.id)}">수정</button>${sc.id==='base'?'':`<button type="button" class="ttDanger" data-tt-delete-item="${escapeHtml(sc.id)}">삭제</button>`}</div>`).join('');
+    const rows=data().scenarios.map(sc=>`<div class="ttManageItem"><div><strong>${escapeHtml(sc.name)}</strong><small>${escapeHtml(sc.id==='base'?'기본 적용':`${conditionLabel(sc)} · 우선순위 ${sc.priority}${sc.mode==='period'?'':` · 연결 ${sc.eventIds.length}개`}`)}</small></div><button type="button" data-tt-manage-item="${escapeHtml(sc.id)}">수정</button>${sc.id==='base'?'':`<button type="button" class="ttDanger" data-tt-delete-item="${escapeHtml(sc.id)}">삭제</button>`}</div>`).join('');
     caseDlg.innerHTML=`<div class="ttModal ttManageModal"><header><h3>⚙ 경우의 수 관리</h3><button type="button" data-close="1">×</button></header><p class="ttManageIntro">기본 시간표는 조건이 맞는 경우의 수가 없을 때 적용돼.</p><div class="ttManageList">${rows}</div><footer class="ttManageFooter"><span></span><button type="button" id="ttCaseListClose">닫기</button><button type="button" id="ttCaseListAdd" class="ttPrimary">＋ 경우의 수 추가</button></footer></div>`;
     show(caseDlg);
     caseDlg.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>hide(caseDlg));
@@ -377,8 +393,24 @@ export function createTimetableFeature({getState,save,buildOccurrenceMap,getCurs
     const sc=caseId?scenarioById(data(),caseId):null;
     ui.manageId=sc?.id||null;ui.manageSelected=new Set(sc?.eventIds||[]);ui.manageSearch='';
     const isBase=sc?.id==='base';
-    caseDlg.innerHTML=`<div class="ttModal ttManageModal"><header><h3>${sc?'경우의 수 설정':'경우의 수 추가'}</h3><button type="button" data-close="1">×</button></header><form id="ttManageForm"><label>이름<input name="name" maxlength="60" required value="${escapeHtml(sc?.name||'')}" placeholder="예: 운동 O, 출근 X"></label>${isBase?'<p class="ttMuted">기본 시간표는 조건 없이 적용되는 기본값이야.</p>':`<div class="ttFormRow"><label>적용 조건<select name="mode"><option value="has" ${sc?.mode==='has'?'selected':''}>연결된 일정이 있는 날 (O)</option><option value="not" ${sc?.mode==='not'?'selected':''}>연결된 일정이 없는 날 (X)</option></select></label><label>우선순위<input name="priority" type="number" min="1" max="9999" value="${sc?.priority||10}"></label></div><small class="ttMuted">여러 조건이 동시에 맞으면 숫자가 큰 경우의 수가 적용돼. 같은 숫자라면 먼저 등록한 경우가 우선이야.</small><div class="ttLinks"><strong>연결할 캘린더 일정 선택</strong><input id="ttLinkSearch" type="search" placeholder="일정명 검색 (예: 헬스장)"><div id="ttLinkChoices">${linkedChoices(ui.manageSelected)}</div></div>`}<footer>${sc&&!isBase?'<button type="button" id="ttCaseDelete" class="ttDanger">경우의 수 삭제</button>':''}<span></span><button type="button" data-close="1">취소</button><button type="submit" class="ttPrimary">저장</button></footer></form></div>`;
+    const dates=monthRange(getCursorDate());
+    caseDlg.innerHTML=`<div class="ttModal ttManageModal"><header><h3>${sc?'경우의 수 설정':'경우의 수 추가'}</h3><button type="button" data-close="1">×</button></header><form id="ttManageForm"><label>이름<input name="name" maxlength="60" required value="${escapeHtml(sc?.name||'')}" placeholder="예: 운동 O, 출근 X"></label>${isBase?'<p class="ttMuted">기본 시간표는 조건 없이 적용되는 기본값이야.</p>':`<div class="ttFormRow"><label>적용 조건<select name="mode"><option value="has" ${sc?.mode==='has'?'selected':''}>연결된 일정이 있는 날 (O)</option><option value="not" ${sc?.mode==='not'?'selected':''}>연결된 일정이 없는 날 (X)</option><option value="period" ${sc?.mode==='period'?'selected':''}>지정 기간</option></select></label><label>우선순위<input name="priority" type="number" min="1" max="9999" value="${sc?.priority||10}"></label></div><small class="ttMuted">여러 조건이 동시에 맞으면 숫자가 큰 경우의 수가 적용돼. 같은 숫자라면 먼저 등록한 경우가 우선이야.</small><div id="ttPeriodFields" class="ttPeriodFields" hidden><div class="ttFormRow"><label>적용 시작일<input type="date" name="startDate" value="${escapeHtml(sc?.startDate||dates.startDate)}"></label><label>적용 종료일<input type="date" name="endDate" value="${escapeHtml(sc?.endDate||dates.endDate)}"></label></div><small class="ttMuted">시작일과 종료일을 포함해 지정 기간에만 적용돼. 기간이 끝나면 다른 조건에 맞는 시간표 또는 기본 시간표가 적용돼.</small></div><div class="ttLinks" id="ttEventFields"><strong>연결할 캘린더 일정 선택</strong><input id="ttLinkSearch" type="search" placeholder="일정명 검색 (예: 헬스장)"><div id="ttLinkChoices">${linkedChoices(ui.manageSelected)}</div></div>`}<footer>${sc&&!isBase?'<button type="button" id="ttCaseDelete" class="ttDanger">경우의 수 삭제</button>':''}<span></span><button type="button" data-close="1">취소</button><button type="submit" class="ttPrimary">저장</button></footer></form></div>`;
     show(caseDlg);caseDlg.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>hide(caseDlg));
+    const form=caseDlg.querySelector('#ttManageForm');
+    const modeField=form.elements.namedItem('mode');
+    if(modeField){
+      const periodFields=form.querySelector('#ttPeriodFields'),eventFields=form.querySelector('#ttEventFields');
+      const start=form.elements.namedItem('startDate'),end=form.elements.namedItem('endDate'),priority=form.elements.namedItem('priority');
+      let priorityEdited=!!sc;
+      priority.addEventListener('input',()=>{priorityEdited=true;});
+      const updateMode=()=>{
+        const period=modeField.value==='period';
+        periodFields.hidden=!period;eventFields.hidden=period;
+        start.disabled=end.disabled=!period;start.required=end.required=period;
+        if(!priorityEdited)priority.value=period?'100':'10';
+      };
+      modeField.addEventListener('change',updateMode);updateMode();
+    }
     const choices=caseDlg.querySelector('#ttLinkChoices');
     function bindChoiceEvents(){choices?.querySelectorAll('input[type=checkbox]').forEach(box=>box.onchange=()=>{if(box.checked)ui.manageSelected.add(box.value);else ui.manageSelected.delete(box.value);});}
     bindChoiceEvents();caseDlg.querySelector('#ttLinkSearch')?.addEventListener('input',e=>{ui.manageSearch=e.target.value;choices.innerHTML=linkedChoices(ui.manageSelected,ui.manageSearch);bindChoiceEvents();});
@@ -387,9 +419,13 @@ export function createTimetableFeature({getState,save,buildOccurrenceMap,getCurs
       if(isBase){sc.name=name;}
       else{
         const mode=String(fd.get('mode')||'has'),priority=Math.max(1,Math.min(9999,Number(fd.get('priority'))||10));
-        if(!ui.manageSelected.size){alert('연결할 캘린더 일정을 한 개 이상 선택해 줘.');return;}
-        if(sc){sc.name=name;sc.mode=mode;sc.priority=priority;sc.eventIds=[...ui.manageSelected];}
-        else{const obj={id:id(),name,mode,priority,eventIds:[...ui.manageSelected],days:{}};data().scenarios.push(obj);ui.selected=obj.id;}
+        const period=mode==='period',startDate=String(fd.get('startDate')||''),endDate=String(fd.get('endDate')||'');
+        if(period){
+          if(!validDate(startDate)||!validDate(endDate)||startDate>endDate){alert('적용 시작일과 종료일을 올바르게 입력해 줘. 종료일은 시작일보다 빠를 수 없어.');return;}
+        }else if(!ui.manageSelected.size){alert('연결할 캘린더 일정을 한 개 이상 선택해 줘.');return;}
+        const fields={name,mode,priority,eventIds:period?[]:[...ui.manageSelected],...(period?{startDate,endDate}:{})};
+        if(sc){Object.assign(sc,fields);if(!period){delete sc.startDate;delete sc.endDate;}}
+        else{const obj={id:id(),...fields,days:{}};data().scenarios.push(obj);ui.selected=obj.id;}
       }
       notify();draw();openManageList();
     };

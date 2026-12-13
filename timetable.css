@@ -199,3 +199,8 @@
 .ttSyncTargets{display:grid;gap:5px;max-height:126px;overflow:auto;border-top:1px solid #e3e7ef;padding-top:7px}
 .ttSyncTargets[hidden]{display:none!important}
 @media(max-width:760px){.ttOverlay .ttBlockMain .ttBlockHours{font-size:9px}.ttOverlay .ttResizeHandle{opacity:0}}
+
+/* v2.167: period condition fields share the existing timetable form. */
+.ttPeriodFields{display:grid;gap:8px}
+.ttOverlay #ttPeriodFields[hidden],.ttOverlay #ttEventFields[hidden]{display:none!important}
+.ttPeriodFields input[type=date]{min-width:0;box-sizing:border-box}
