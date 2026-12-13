@@ -5092,3 +5092,27 @@ body:not(.todayWorkPopup)>header.calendarHeader #extraViewMenuToggle.on{backgrou
 body:not(.todayWorkPopup)>header.calendarHeader #currentViewMenu{left:auto;right:0;top:calc(100% + 6px)}
 body:not(.todayWorkPopup)>header.calendarHeader #currentViewMenu::before{left:auto;right:6px}
 @media(max-width:760px){body:not(.todayWorkPopup)>header.calendarHeader #extraViewMenuToggle{height:30px!important;min-height:30px!important}}
+
+/* v2.166 — align the outer border boxes across the complete toolbar. */
+body:not(.todayWorkPopup)>header.calendarHeader{--toolbar-control-h:30px}
+body:not(.todayWorkPopup)>header.calendarHeader .dateNavButtons button,
+body:not(.todayWorkPopup)>header.calendarHeader #workMemoOpenBtn,
+body:not(.todayWorkPopup)>header.calendarHeader #saveBadge,
+body:not(.todayWorkPopup)>header.calendarHeader #manualSaveBtn,
+body:not(.todayWorkPopup)>header.calendarHeader .calendarShortcutRow>button,
+body:not(.todayWorkPopup)>header.calendarHeader .calendarShortcutRow>a,
+body:not(.todayWorkPopup)>header.calendarHeader #sidebarToggle{
+  box-sizing:border-box!important;height:var(--toolbar-control-h)!important;
+  min-height:var(--toolbar-control-h)!important;max-height:var(--toolbar-control-h)!important;
+}
+body:not(.todayWorkPopup)>header.calendarHeader .primaryViewButtons{
+  box-sizing:border-box!important;height:var(--toolbar-control-h)!important;
+  min-height:var(--toolbar-control-h)!important;max-height:var(--toolbar-control-h)!important;
+}
+body:not(.todayWorkPopup)>header.calendarHeader .primaryViewBtn,
+body:not(.todayWorkPopup)>header.calendarHeader #extraViewMenuToggle{
+  box-sizing:border-box!important;height:calc(var(--toolbar-control-h) - 2px)!important;
+  min-height:calc(var(--toolbar-control-h) - 2px)!important;max-height:calc(var(--toolbar-control-h) - 2px)!important;
+}
+body:not(.todayWorkPopup)>header.calendarHeader .dateNavButtons{padding:0!important;align-self:center!important}
+@media(max-width:760px){body:not(.todayWorkPopup)>header.calendarHeader{--toolbar-control-h:32px}}
