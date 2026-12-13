@@ -1708,8 +1708,8 @@ body.resizingLaneLabel *{
 }
 
 
-/* v1.73: 네이버 바로가기 - 흰 배경 + 초록 N */
-.naverMailShortcut{
+/* 바로가기 기본 스타일 */
+.icloudShortcut{
   display:inline-flex;
   align-items:center;
   justify-content:center;
@@ -1728,10 +1728,10 @@ body.resizingLaneLabel *{
   flex:0 0 auto;
   box-shadow:0 1px 2px rgba(15,23,42,.05);
 }
-.naverMailShortcut:hover{background:#f7fffa;border-color:#bfe9d0;color:#03b653}
-.naverMailShortcut:focus-visible{outline:2px solid #9fe0bb;outline-offset:1px}
+.icloudShortcut:hover{background:#f7fffa;border-color:#bfe9d0;color:#03b653}
+.icloudShortcut:focus-visible{outline:2px solid #9fe0bb;outline-offset:1px}
 @media(max-width:760px){
-  .naverMailShortcut{width:30px;height:30px;font-size:16px;border-radius:7px}
+  .icloudShortcut{width:30px;height:30px;font-size:16px;border-radius:7px}
 }
 
 
@@ -1817,7 +1817,7 @@ body.calendarEventDragging .multiLaneWeekLabel::after{content:' · 다른 주 �
     box-sizing:border-box;
   }
   .views > button{font-size:12px!important}
-  .naverMailShortcut,.accountBookShortcut,.diaryMainShortcut{justify-self:stretch!important;align-self:stretch!important}
+  .icloudShortcut,.accountBookShortcut,.diaryMainShortcut{justify-self:stretch!important;align-self:stretch!important}
   .views > .dateNavButtons{
     display:grid!important;
     grid-template-columns:25px minmax(42px,1fr) 25px;
@@ -2057,7 +2057,7 @@ body.calendarEventDragging .multiLaneWeekLabel::after{content:' · 다른 주 �
   header .views>button,
   header .views>a{height:34px!important;min-width:34px;margin:0!important;box-sizing:border-box}
   header .views>button{padding:5px 9px!important;font-size:11px!important;white-space:nowrap}
-  .naverMailShortcut,.accountBookShortcut,.diaryMainShortcut{width:34px!important;height:34px!important;flex:0 0 34px!important}
+  .icloudShortcut,.accountBookShortcut,.diaryMainShortcut{width:34px!important;height:34px!important;flex:0 0 34px!important}
   .layout{height:calc(100dvh - var(--header-h))!important}
 }
 @media (min-width:761px) and (max-width:900px){
@@ -2669,9 +2669,9 @@ body.calendarEventDragging .multiLaneWeekLabel::after{content:' · 다른 주 �
 @media(max-width:600px){.prepPlanStatus{gap:2px}.prepPlanMissed{padding:0 4px;font-size:8px}}
 
 
-/* v2.33: 네이버 바로가기 → 네이버 메모 */
-.naverMailShortcut{font-family:inherit!important;font-size:15px!important;font-weight:400!important;color:#03c75a!important}
-@media(max-width:760px){.naverMailShortcut{font-size:14px!important}}
+/* 바로가기 글꼴 */
+.icloudShortcut{font-family:inherit!important;font-size:15px!important;font-weight:400!important;color:#03c75a!important}
+@media(max-width:760px){.icloudShortcut{font-size:14px!important}}
 
 
 /* v2.35: 못함 준비업무는 완료와 같은 톤 + X 표시, 업무명만 취소선 */
@@ -2999,7 +2999,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 :root{--ui-font:"Malgun Gothic", "맑은 고딕", "Apple SD Gothic Neo", sans-serif;
 }
 /* Keep the original emoji shapes for diary indicators. */
-.diaryBtn,.mobileDiaryBtn,.naverMemoShortcutIcon{font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif!important}
+.diaryBtn,.mobileDiaryBtn{font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif!important}
 
 /* v2.53: compact date numerals; no view/header overlay, local Hancom Gothic. */
 :root{--ui-font:"Malgun Gothic", "맑은 고딕", "Apple SD Gothic Neo", sans-serif;line-height:1.05!important}
@@ -3947,7 +3947,7 @@ body.todayWorkPopup .wmDayScroll{padding:6px 8px!important}
     flex:0 0 34px!important; width:34px!important; min-width:34px!important;
     max-width:34px!important; margin:0!important;
   }
-  body:not(.todayWorkPopup) > header .views > #naverMailShortcut { margin-left:auto!important; }
+  body:not(.todayWorkPopup) > header .views > #icloudShortcut { margin-left:auto!important; }
   body:not(.todayWorkPopup) > .layout { height:calc(100dvh - var(--header-h))!important; }
   body:not(.todayWorkPopup) > .layout aside { top:var(--header-h)!important; }
 }
@@ -4056,7 +4056,7 @@ button,.primaryViewBtn,.dateNavButtons button,.views button,#sidebar .secHead bu
   #mobileToolbarMain .viewFullLabel{display:none!important}
   #mobileToolbarMain .viewMobileLabel{display:inline!important}
   #mobileToolbarMain #currentViewMenu{right:0!important;left:auto!important;top:calc(100% + 4px)!important}
-  #mobileToolbarTools > #naverMailShortcut,
+  #mobileToolbarTools > #icloudShortcut,
   #mobileToolbarTools > #accountBookShortcut,
   #mobileToolbarTools > #diaryMainShortcut,
   #mobileToolbarTools > #searchBtn,
@@ -4070,7 +4070,7 @@ button,.primaryViewBtn,.dateNavButtons button,.views button,#sidebar .secHead bu
   }
   #mobileToolbarTools > #searchBtn,
   #mobileToolbarTools > #settingsBtn{font-size:15px!important}
-  #mobileToolbarTools > #naverMailShortcut{font-size:17px!important}
+  #mobileToolbarTools > #icloudShortcut{font-size:17px!important}
   #mobileToolbarTools > #accountBookShortcut{font-size:16px!important}
   #mobileToolbarTools > #range{
     flex:1 1 auto!important;display:block!important;width:auto!important;min-width:0!important;
@@ -4099,14 +4099,14 @@ button,.primaryViewBtn,.dateNavButtons button,.views button,#sidebar .secHead bu
   #mobileToolbarMain .primaryViewButtons{grid-template-columns:repeat(5,minmax(0,1fr)) 17px!important}
   #mobileToolbarMain .primaryViewBtn{font-size:11px!important}
   #mobileToolbarTools{gap:2px!important}
-  #mobileToolbarTools > #naverMailShortcut,
+  #mobileToolbarTools > #icloudShortcut,
   #mobileToolbarTools > #accountBookShortcut,
   #mobileToolbarTools > #diaryMainShortcut,
   #mobileToolbarTools > #searchBtn,
   #mobileToolbarTools > #settingsBtn{
     flex-basis:25px!important;width:25px!important;height:29px!important;min-height:29px!important;
   }
-  #mobileToolbarTools > #naverMailShortcut{font-size:15px!important}
+  #mobileToolbarTools > #icloudShortcut{font-size:15px!important}
   #mobileToolbarTools > #accountBookShortcut{font-size:14px!important}
   #mobileToolbarTools > #searchBtn,
   #mobileToolbarTools > #settingsBtn{font-size:14px!important}
@@ -4208,7 +4208,7 @@ button,.primaryViewBtn,.dateNavButtons button,.views button,#sidebar .secHead bu
  body:not(.todayWorkPopup)>header .views>#workTodayWindowBtn{order:1!important}
  body:not(.todayWorkPopup)>header .views>#saveBadge{order:2!important;flex:0 0 150px!important;width:150px!important;min-width:150px!important;max-width:150px!important;margin:0 2px 0 0!important}
  body:not(.todayWorkPopup)>header .views>#manualSaveBtn{order:3!important;margin:0 2px 0 0!important}
- body:not(.todayWorkPopup)>header .views>#naverMailShortcut{order:4!important;margin-left:0!important}
+ body:not(.todayWorkPopup)>header .views>#icloudShortcut{order:4!important;margin-left:0!important}
  body:not(.todayWorkPopup)>header .views>#accountBookShortcut{order:5!important}
  body:not(.todayWorkPopup)>header .views>#diaryMainShortcut{order:6!important}
  body:not(.todayWorkPopup)>header .views>#searchBtn{order:7!important}
@@ -5073,7 +5073,7 @@ body:not(.todayWorkPopup)>.layout aside{top:var(--header-h)!important}
   }
   .calendarHeader .calendarShortcutRow{display:contents}
   .calendarHeader #timetableOpenBtn{grid-area:clock}
-  .calendarHeader #naverMailShortcut{grid-area:memo}
+  .calendarHeader #icloudShortcut{grid-area:memo}
   .calendarHeader #accountBookShortcut{grid-area:account}
   .calendarHeader #diaryMainShortcut{grid-area:diary}
   .calendarHeader #searchBtn{grid-area:search}
@@ -5116,3 +5116,9 @@ body:not(.todayWorkPopup)>header.calendarHeader #extraViewMenuToggle{
 }
 body:not(.todayWorkPopup)>header.calendarHeader .dateNavButtons{padding:0!important;align-self:center!important}
 @media(max-width:760px){body:not(.todayWorkPopup)>header.calendarHeader{--toolbar-control-h:32px}}
+
+/* v2.168: iCloud shortcut; keep existing toolbar geometry. */
+.icloudShortcut{color:#3699df!important}
+.icloudShortcut:hover{background:#f0f8ff!important;border-color:#b9d9f2!important;color:#1479c3!important}
+.icloudShortcut:focus-visible{outline:2px solid #9bc9f0;outline-offset:1px}
+.icloudShortcut svg{display:block;flex:none;pointer-events:none}
