@@ -5122,3 +5122,25 @@ body:not(.todayWorkPopup)>header.calendarHeader .dateNavButtons{padding:0!import
 .icloudShortcut:hover{background:#f0f8ff!important;border-color:#b9d9f2!important;color:#1479c3!important}
 .icloudShortcut:focus-visible{outline:2px solid #9bc9f0;outline-offset:1px}
 .icloudShortcut svg{display:block;flex:none;pointer-events:none}
+
+/* v2.170 · 전달완료만 표시. 기존 제목 색을 상속하므로 납부완료 시 함께 연해진다. */
+.paymentDeliveryMark {
+  display:inline-flex;
+  box-sizing:border-box;
+  width:1.42em;
+  height:1.42em;
+  align-items:center;
+  justify-content:center;
+  border:1px solid currentColor;
+  border-radius:50%;
+  margin-inline-end:.28em;
+  vertical-align:.02em;
+  font-size:.85em;
+  font-weight:500;
+  line-height:1;
+  letter-spacing:0;
+  color:inherit;
+  white-space:nowrap;
+  text-decoration:none;
+  flex:none;
+}
