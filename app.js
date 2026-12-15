@@ -1,6 +1,6 @@
-import { initPrivacyLock } from './privacy-lock.js?v=2.171';
-import { createTimetableFeature, defaultTimetable, normalizeTimetable } from './timetable.js?v=2.171';
-import { createEventPhotoManager, normalizeEventPhotos } from './event-photos.js?v=2.171';
+import { initPrivacyLock } from './privacy-lock.js?v=2.175';
+import { createTimetableFeature, defaultTimetable, normalizeTimetable } from './timetable.js?v=2.175';
+import { createEventPhotoManager, normalizeEventPhotos } from './event-photos.js?v=2.175';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
 import {
   getAuth, setPersistence, browserLocalPersistence, onAuthStateChanged,
@@ -95,7 +95,7 @@ function normalizeHeaderGoalColors(raw,goalCount){
 }
 
 const defaultState = () => ({
-  version: '2.171',
+  version: '2.175',
   calendars: [
     {id:'work',name:'아도라블',color:'#bfe8c9',order:1,period:'오전',capacity:5,capacityUnknown:false,capacityByDay:Object.fromEntries([0,1,2,3,4,5,6].map(d=>[d,{hours:d===0||d===6?0:5,unknown:false}])),parentId:''},
     {id:'personal',name:'개인업무',color:'#d9d9d9',order:2,period:'오후',capacity:3,capacityUnknown:false,capacityByDay:Object.fromEntries([0,1,2,3,4,5,6].map(d=>[d,{hours:d===0||d===6?0:3,unknown:false}])),parentId:''},
@@ -453,7 +453,7 @@ function normalizeState(raw){
     }
   });
   return {
-    version: '2.171',
+    version: '2.175',
     calendars,
     timetable: normalizeTimetable(s.timetable),
     trash: Array.isArray(s.trash) ? s.trash.filter(x=>x && x.id && x.type && x.title && x.deletedAt).slice(0,50).map(x=>({...x})) : [],
@@ -1640,7 +1640,7 @@ function togglePaymentDelivered(id,occ){
   setPaymentDelivered(e,key,!isPaymentDelivered({...e,_occurrenceStart:key},key));
   save();
 }
-// v2.171 · 실제 전달완료 회차의 제목에만 동그라미 '전'을 표시한다.
+// v2.175 · 실제 전달완료 회차의 제목에만 동그라미 '전'을 표시한다.
 function paymentDeliveryMarkHtml(delivered){
   return delivered?'<span class="paymentDeliveryMark" title="전달완료" role="img" aria-label="전달완료">전</span>':'';
 }
@@ -1720,17 +1720,63 @@ function carryoverOutRecord(e){
   const occ=e._occurrenceStart||e.date;
   return (e.carryoverHistory||[]).find(r=>r.fromDate===occ) || null;
 }
+// An incoming badge requires a real source record pointing to this exact child.
+// Old counts alone (e.g. after deleting the source) are not proof of a carryover.
+function verifiedCarryoverParent(e){
+  if(!e?.id || !e.carryoverParentId || !e.carryoverFromDate || !(Number(e.carryoverCount)>0))return null;
+  if((e._occurrenceStart||e.date)!==e.date)return null;
+  const matches=parent=>parent&&parent.id!==e.id&&Array.isArray(parent.carryoverHistory)&&parent.carryoverHistory.some(r=>r&&r.childId===e.id&&r.fromDate&&r.toDate);
+  const parent=state.events.find(x=>x.id===e.carryoverParentId);
+  // A recurring series may have been split; an exact child ID is still required.
+  return matches(parent)?parent:state.events.find(matches)||null;
+}
+function verifiedCarryoverCount(e){
+  let current=e, count=0;
+  const seen=new Set();
+  while(current?.id&&!seen.has(current.id)){
+    seen.add(current.id);
+    const parent=verifiedCarryoverParent(current);
+    if(!parent||seen.has(parent.id))break;
+    count++;
+    current=parent;
+  }
+  return count;
+}
+function verifiedCarryoverOriginDate(e){
+  let current=e, origin='';
+  const seen=new Set();
+  while(current?.id&&!seen.has(current.id)){
+    seen.add(current.id);
+    const parent=verifiedCarryoverParent(current);
+    if(!parent||seen.has(parent.id))break;
+    const record=parent.carryoverHistory.find(r=>r.childId===current.id&&r.fromDate&&r.toDate);
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(String(record?.fromDate||'')))break;
+    origin=record.fromDate;
+    current=parent;
+  }
+  return origin;
+}
 function carryoverInLabel(e){
-  const n=Math.max(0,Number(e.carryoverCount)||0);
-  if(!n) return '';
-  return n===1 ? '↪ 전날 미완료' : `↪ ${n}일째 이월`;
+  const origin=verifiedCarryoverOriginDate(e);
+  return origin?`${Number(origin.slice(5,7))}/${Number(origin.slice(8,10))} 미완료`:'';
 }
 
+// Resolve the current date of the exact carried child; keep legacy history as a fallback.
+function carryoverDestinationDate(record){
+  if(!record)return '';
+  const child=record.childId?state.events.find(x=>x.id===record.childId):null;
+  const valid=value=>/^\d{4}-\d{2}-\d{2}$/.test(String(value||''));
+  return valid(child?.date)?child.date:valid(record.toDate)?record.toDate:'';
+}
+function carryoverOutLabel(record){
+  const date=carryoverDestinationDate(record);
+  return date?`부분완료 · ${Number(date.slice(5,7))}/${Number(date.slice(8,10))} 이월`:'부분완료 · 이월';
+}
 // Show saved carryover history on the exact occurrence, without changing completion data.
 function carryoverBadgeHtml(e){
   if(!e || e._prepDay || e._purchaseDue)return '';
   const out=carryoverOutRecord(e), incoming=carryoverInLabel(e);
-  return (out?`<span class="carryBadge carryOut" title="${esc(out.toDate)}로 이월">부분완료 · 이월</span>`:'')+
+  return (out?`<span class="carryBadge carryOut" title="${esc(carryoverDestinationDate(out))}로 이월">${esc(carryoverOutLabel(out))}</span>`:'')+
     (incoming?`<span class="carryBadge carryIn" title="${esc(incoming)}">${esc(incoming)}</span>`:'');
 }
 
@@ -1829,7 +1875,7 @@ function eventItemHtml(e, compact=false){
   if(!prepDay && recurring) detail.push(repeatRuleLabel(e));
   if(!prepDay && checklist.length) detail.push(`체크리스트 ${checklistState.done}/${checklistState.total}`);
   if(inLabel) detail.push(inLabel);
-  if(outRecord) detail.push(`${outRecord.toDate}로 이월`);
+  if(outRecord) detail.push(`${carryoverDestinationDate(outRecord)}로 이월`);
   if(deadlineItem) detail.unshift(preparationSummary(e));
   const tooltip=[shownTitle,skipped?'안 함으로 기록됨':'',...detail].filter(Boolean).join(' · ');
   const dragHandle=deadlineItem?'':`<span class="dragHandle" title="${prepDay?'드래그: 준비일정을 다른 날짜로 이동':'드래그: 같은 날짜에서는 순서 변경 · 다른 날짜에서는 이동'}" aria-hidden="true">⋮⋮</span>`;
@@ -5202,7 +5248,9 @@ function workMemoSave(){save();}
 function workMemoStats(rows,moved=0){
   const active=rows.filter(x=>!x.skipped);
   const done=active.filter(x=>x.done).length,skipped=rows.length-active.length;
-  const base=moved?`${done}/${active.length}/${active.length+moved}`:`${done}/${active.length}`;
+  // v2.175: 최초 업무 수 - 이동 수 = 당일 업무 수 / 완료 수.
+  const total=active.length;
+  const base=moved?`${total+moved}-${moved}=${total}/${done}`:`${total}/${done}`;
   return {done,total:active.length,skipped,complete:active.length>0&&done===active.length,
     label:`${base}${skipped?` · 안 함 ${skipped}`:''}`};
 }
@@ -5231,9 +5279,10 @@ function refreshWorkGroupPopup(){
   if(!anchor){closeWorkGroupPopup();return;}
   const label=WM_GROUPS.find(x=>x[0]===kind)?.[1]||'업무';
   const rows=workMemoTasks(date).filter(x=>x.kind===kind&&!isMorningWork(x.e));
+  const moved=workMemoActiveMovedOut(date).filter(x=>(x.group||(x.daily?'daily':'extra'))===kind).length;
   const currentScroll=pop.querySelector('.wmGroupPopupList')?.scrollTop||0;
   const popupFoldKey=`popup|${date}|${kind}`;
-  pop.innerHTML=`<div class="wmGroupPopupHeader"><strong>${esc(workMemoShortDate(date))} ${esc(label)} <small>${esc(workMemoStats(rows).label)}</small></strong><button type="button" data-wm-popup-close aria-label="목록 닫기">✕</button></div><details class="wmGroupPopupDetails" data-wm-fold-key="${esc(popupFoldKey)}"${wmFoldOpen(popupFoldKey)}><summary class="wmGroupPopupFold">${esc(label)} 목록 <b>${rows.length}건</b></summary><p class="wmGroupPopupHelp">미완료 업무를 잡아 달력의 다른 날짜로 드래그하세요. 휴대폰은 날짜를 선택해 이동할 수 있어요.</p><div class="wmGroupPopupList">${rows.length?rows.map(row=>{
+  pop.innerHTML=`<div class="wmGroupPopupHeader"><strong>${esc(workMemoShortDate(date))} ${esc(label)} <small>${esc(workMemoStats(rows,moved).label)}</small></strong><button type="button" data-wm-popup-close aria-label="목록 닫기">✕</button></div><details class="wmGroupPopupDetails" data-wm-fold-key="${esc(popupFoldKey)}"${wmFoldOpen(popupFoldKey)}><summary class="wmGroupPopupFold">${esc(label)} 목록 <b>${rows.length}건</b></summary><p class="wmGroupPopupHelp">미완료 업무를 잡아 달력의 다른 날짜로 드래그하세요. 휴대폰은 날짜를 선택해 이동할 수 있어요.</p><div class="wmGroupPopupList">${rows.length?rows.map(row=>{
     const moveable=!row.done && !row.skipped && (!!row.e || !!row.custom);
     const origin=row.originDate&&row.originDate!==date?` <small>(${esc(workMemoShortDate(row.originDate))})</small>`:'';
     const twoStage=!!row.e&&isTwoStagePayment(row.e), delivered=twoStage&&isPaymentDelivered(row.e,row.e._occurrenceStart||row.e.date);
@@ -5558,7 +5607,7 @@ function workMemoDayCard(date){
   const n=workMemoDay(date),rows=workMemoTasks(date);
   const activeMoved=workMemoActiveMovedOut(date,n);
   const wd=['일','월','화','수','목','금','토'][parse(date).getDay()],today=date===ds(new Date());
-  const dayStats=workMemoStats(rows);
+  const dayStats=workMemoStats(rows,activeMoved.length);
   const list=items=>items.length?items.map(x=>workMemoTaskMarkup(x,date)).join(''):'<div class="wmEmpty">등록된 업무 없음</div>';
   let missed='';
   if(workMemoMissedDates.has(date)){
@@ -6645,7 +6694,9 @@ function cleanedChecklistDoneMap(map,items){
   }
   return out;
 }
+let eventEditorWorkPosition=null;
 function openEvent(date,id,options={}){
+  eventEditorWorkPosition=snapshotWorkBoardPosition();
   closeEventPopover();
   sidebarSeriesEditActive=!!options?.seriesFromSidebar;
   const e=state.events.find(x=>x.id===id);
@@ -6795,8 +6846,7 @@ function saveRecurrenceCutoffOnly(old,newRule){
   activeEventOccurrence=null;
   sidebarSeriesEditActive=false;
   openedSidebarNonEndFingerprint='';
-  closeDialog($('#eventDlg'));
-  save();
+  finishEventEditorSave();
 }
 function recurrenceRuleFormFingerprint(){
   const checked=$$('#weeklyOptions input[type=checkbox]:checked').map(x=>x.value).sort();
@@ -6976,7 +7026,7 @@ function applySidebarSeriesEditFromDate(old,formObj,from,ruleEdited=false){
 }
 function finishRepeatEdit(){
   pendingRepeatEdit=null; activeEventOccurrence=null; sidebarSeriesEditActive=false;
-  closeDialog($('#repeatEditDlg')); closeDialog($('#eventDlg')); save();
+  finishEventEditorSave({repeatDialog:true});
 }
 function requestRepeatEditScope(old,obj,chosenDate,ruleEdited=false){
   const occ=activeEventOccurrence||old.date;
@@ -7054,10 +7104,26 @@ function restoreWorkBoardPosition(snapshot){
   apply();
   requestAnimationFrame(()=>{apply();requestAnimationFrame(apply);});
 }
+// Use the position from before showModal (not after the browser has moved focus).
+// All save paths, including repeat-scope dialogs, must go through the same finish.
+function finishEventEditorSave({repeatDialog=false,write=true}={}){
+  const position=eventEditorWorkPosition||snapshotWorkBoardPosition();
+  eventEditorWorkPosition=null;
+  if(repeatDialog)closeDialog($('#repeatEditDlg'));
+  closeDialog($('#eventDlg'));
+  if(position&&workMemoVisible){
+    const board=$('#wmBoard');
+    // The former edit/add button may be at the top of the scrolling column or
+    // about to be replaced. Focus a stable element without scrolling to it.
+    if(board){board.tabIndex=-1;board.focus({preventScroll:true});}
+    restoreWorkBoardPosition(position);
+  }
+  if(write)save();
+  restoreWorkBoardPosition(position);
+}
 $('#eventForm').onsubmit=async e=>{
   e.preventDefault();
   if($('#saveEvent').disabled||!eventFormSaveReady())return;
-  const workBoardPosition=snapshotWorkBoardPosition();
   const id=$('#eid').value, old=state.events.find(x=>x.id===id);
   const repeat=$('#repeat').value;
   const isRecurringEdit=!!old && (old.repeat||'none')!=='none';
@@ -7090,7 +7156,7 @@ $('#eventForm').onsubmit=async e=>{
       activeEventOccurrence=null;
       sidebarSeriesEditActive=false;
       openedSidebarNonEndFingerprint='';
-      closeDialog($('#eventDlg'));
+      finishEventEditorSave({write:false});
       return;
     }
   }
@@ -7179,10 +7245,7 @@ $('#eventForm').onsubmit=async e=>{
   if(id) state.events[state.events.findIndex(x=>x.id===id)]={...old,...obj}; else state.events.push(obj);
   const savedEvent=state.events.find(x=>x.id===eventId);
   if(savedEvent?.mergedPlacementSourceIds?.length)setMergedManualCompletion(savedEvent,!!savedEvent.done);
-  activeEventOccurrence=null; closeDialog($('#eventDlg')); save();
-  // A closed dialog may return focus to the '+' button near the top of a long
-  // work-day column. Restore the user's current position after re-render.
-  restoreWorkBoardPosition(workBoardPosition);
+  activeEventOccurrence=null; finishEventEditorSave();
 };
 $('#sidebarApplySave').onclick=()=>{
   const p=pendingRepeatEdit, old=p&&state.events.find(x=>x.id===p.id);
@@ -7320,7 +7383,7 @@ $('#carryForm').onsubmit=e=>{
   const remaining=skipDuration?0:getDurationInputs('carry');
   if(!skipDuration && remaining<=0){ alert('남은 예상 소요시간을 입력하세요.'); return; }
   const toDate=ds(add(parse(fromDate),1));
-  const childId=uid(), nextCount=Math.max(0,Number(src.carryoverCount)||0)+1;
+  const childId=uid(), nextCount=verifiedCarryoverCount({...src,_occurrenceStart:fromDate})+1;
   const carriedChecklistDone=Array.isArray(src.checklistDoneByDate?.[fromDate])?[...src.checklistDoneByDate[fromDate]]:[];
   const child={
     ...structuredClone(src), id:childId, date:toDate, endDate:toDate, repeat:'none', repeatRule:null,
@@ -7329,7 +7392,7 @@ $('#carryForm').onsubmit=e=>{
     fixedPlacementMonth:(src.fixedId||src.fixedOriginId)?manualPlacementMonth(src):'',
     fixedAssignedDate:(src.fixedId||src.fixedOriginId)?manualOriginalPlacementDate(src):'',
     carryoverCount:nextCount, carryoverFromDate:fromDate,
-    carryoverRootId:src.carryoverRootId||src.id, carryoverParentId:src.id, carryoverHistory:[]
+    carryoverRootId:(nextCount>1&&src.carryoverRootId)||src.id, carryoverParentId:src.id, carryoverHistory:[]
   };
   src.carryoverHistory=Array.isArray(src.carryoverHistory)?src.carryoverHistory:[];
   const old=src.carryoverHistory.find(r=>r.fromDate===fromDate);
@@ -7340,7 +7403,7 @@ $('#carryForm').onsubmit=e=>{
   // 반복일정이면 해당 발생일만 완료되고, 반복 시리즈의 다른 날짜에는 영향을 주지 않는다.
   setOccurrenceDoneState(src,fromDate,true);
   state.events.push(child);
-  closeDialog($('#carryDlg')); closeDialog($('#eventDlg')); activeEventOccurrence=null; save();
+  closeDialog($('#carryDlg')); activeEventOccurrence=null; finishEventEditorSave();
 };
 $('#addPurchase').onclick=()=>openPurchase('');
 let activePurchaseCompleteId='';
@@ -8356,7 +8419,7 @@ function downloadBackup(){
   const now=new Date();
   const payload={
     type:'my-calendar-backup',
-    appVersion:'2.171',
+    appVersion:'2.175',
     exportedAt:now.toISOString(),
     accountEmail:currentUser.email||'',
     state
