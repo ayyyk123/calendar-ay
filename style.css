@@ -5175,3 +5175,17 @@ body:not(.todayWorkPopup)>header.calendarHeader .dateNavButtons{padding:0!import
 .wmPanel .wmDayHead .wmDayStatusActions button{padding:4px 5px;line-height:1.35}
 .wmPanel .wmDayHead .wmDayStatusActions small{font-variant-numeric:tabular-nums}
 .wmPanel .wmDayViewLine{display:block}
+
+/* v2.179 — reuse the classified section's exact colors on each combined task.
+   Presentation only: data-wm-kind remains the original task kind. */
+.wmPanel .wmDayCard .wmSection-combined > .wmTask[data-wm-kind] {
+  border-left:3px solid var(--wm-combined-kind-color, transparent);
+  padding-left:3px;
+}
+.wmPanel .wmSection-combined > .wmTask[data-wm-kind="daily"] { --wm-combined-kind-color:#6f91bd; }
+.wmPanel .wmSection-combined > .wmTask[data-wm-kind="weekly"] { --wm-combined-kind-color:#947fc0; }
+.wmPanel .wmSection-combined > .wmTask[data-wm-kind="monthly"] { --wm-combined-kind-color:#c39b67; }
+.wmPanel .wmSection-combined > .wmTask[data-wm-kind="extra"] { --wm-combined-kind-color:#799b8b; }
+@media (max-width:760px) {
+  .wmPanel .wmDayCard .wmSection-combined > .wmTask[data-wm-kind] { padding-left:2px; }
+}
