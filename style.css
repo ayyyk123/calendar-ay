@@ -5153,3 +5153,16 @@ body:not(.todayWorkPopup)>header.calendarHeader .dateNavButtons{padding:0!import
 /* v2.173 — preserve work-board scroll during modal save and DOM refresh. */
 .wmPanel .wmBoard,.wmPanel .wmDayScroll{overflow-anchor:none;}
 .wmPanel .wmBoard:focus{outline:none;}
+
+/* v2.176 · 날짜별 업무창: 불러오기/등록 한 줄 배치 */
+.wmPanel .wmDayActionPair{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:5px;align-items:stretch;min-width:0;}
+.wmPanel .wmDayActionPair>button{box-sizing:border-box;width:100%;min-width:0;min-height:27px;padding:5px 3px;line-height:1.3;font-size:11px;font-weight:500;white-space:normal;word-break:keep-all;overflow-wrap:anywhere;}
+.wmPanel .wmDayActionPair>button.wmCreateAction{background:#edf5ff;border-color:#abc7e6;color:#245b9a;}
+.wmPanel .wmDayActionPair>button.wmCreateAction:hover{background:#e3effe;}
+
+/* v2.177 · 날짜별 통합 업무 보기 */
+.wmPanel .wmDayViewLine{display:flex;align-items:center;justify-content:space-between;gap:5px;margin:3px 0 5px;min-width:0}
+.wmPanel .wmDayViewLine .wmInfo{margin:0;min-width:0;flex:1}
+.wmPanel .wmCombinedToggle{flex:none;min-width:0;border:1px solid #cbd6e4;border-radius:3px;background:#f8fafc;color:#455a79;font-size:11px;font-weight:500;padding:3px 7px;line-height:1.35;white-space:nowrap;cursor:pointer}
+.wmPanel .wmCombinedToggle.active{background:#e9eefb;border-color:#aebee1;color:#405b92}
+.wmPanel .wmSection-combined .wmSectionTitle{color:#455a79}

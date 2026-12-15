@@ -1,6 +1,6 @@
-import { initPrivacyLock } from './privacy-lock.js?v=2.175';
-import { createTimetableFeature, defaultTimetable, normalizeTimetable } from './timetable.js?v=2.175';
-import { createEventPhotoManager, normalizeEventPhotos } from './event-photos.js?v=2.175';
+import { initPrivacyLock } from './privacy-lock.js?v=2.177';
+import { createTimetableFeature, defaultTimetable, normalizeTimetable } from './timetable.js?v=2.177';
+import { createEventPhotoManager, normalizeEventPhotos } from './event-photos.js?v=2.177';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
 import {
   getAuth, setPersistence, browserLocalPersistence, onAuthStateChanged,
@@ -95,7 +95,7 @@ function normalizeHeaderGoalColors(raw,goalCount){
 }
 
 const defaultState = () => ({
-  version: '2.175',
+  version: '2.177',
   calendars: [
     {id:'work',name:'아도라블',color:'#bfe8c9',order:1,period:'오전',capacity:5,capacityUnknown:false,capacityByDay:Object.fromEntries([0,1,2,3,4,5,6].map(d=>[d,{hours:d===0||d===6?0:5,unknown:false}])),parentId:''},
     {id:'personal',name:'개인업무',color:'#d9d9d9',order:2,period:'오후',capacity:3,capacityUnknown:false,capacityByDay:Object.fromEntries([0,1,2,3,4,5,6].map(d=>[d,{hours:d===0||d===6?0:3,unknown:false}])),parentId:''},
@@ -453,7 +453,7 @@ function normalizeState(raw){
     }
   });
   return {
-    version: '2.175',
+    version: '2.177',
     calendars,
     timetable: normalizeTimetable(s.timetable),
     trash: Array.isArray(s.trash) ? s.trash.filter(x=>x && x.id && x.type && x.title && x.deletedAt).slice(0,50).map(x=>({...x})) : [],
@@ -540,7 +540,7 @@ function normalizeState(raw){
       taskGroup:wmNormalizeTaskGroups(v.taskGroup),
       // v2.135: 날짜와 업무 박스별 사용자 지정 순서. 기존 업무/반복/완료 데이터와 독립적.
       taskOrder:(v.taskOrder && typeof v.taskOrder==='object' && !Array.isArray(v.taskOrder))
-        ?Object.fromEntries(['payment','notice','daily','weekly','monthly','extra'].map(group=>[
+        ?Object.fromEntries(['payment','notice','daily','weekly','monthly','extra','combined'].map(group=>[
           group,Array.isArray(v.taskOrder[group])
             ?[...new Set(v.taskOrder[group].filter(key=>typeof key==='string'&&key.length<=260))].slice(0,500)
             :[]
@@ -1640,7 +1640,7 @@ function togglePaymentDelivered(id,occ){
   setPaymentDelivered(e,key,!isPaymentDelivered({...e,_occurrenceStart:key},key));
   save();
 }
-// v2.175 · 실제 전달완료 회차의 제목에만 동그라미 '전'을 표시한다.
+// v2.177 · 실제 전달완료 회차의 제목에만 동그라미 '전'을 표시한다.
 function paymentDeliveryMarkHtml(delivered){
   return delivered?'<span class="paymentDeliveryMark" title="전달완료" role="img" aria-label="전달완료">전</span>':'';
 }
@@ -5211,9 +5211,30 @@ function workMemoTasks(date,includeAll=false){
     return items[i];
   });
 }
+// 통합 보기의 정렬은 원래 업무 분류/분류별 순서와 독립적으로 저장합니다.
+const WM_COMBINED_KINDS=new Set(['daily','weekly','monthly','extra']);
+function wmCombinedViewKey(date){return `myCalendar:workCombined:${currentUser?.uid||'guest'}:${date}`;}
+const wmCombinedViewFallback=new Map();
+function wmIsCombinedView(date){
+  const key=wmCombinedViewKey(date);
+  try{return localStorage.getItem(key)==='1';}catch{return wmCombinedViewFallback.get(key)===true;}
+}
+function wmToggleCombinedView(date){
+  const key=wmCombinedViewKey(date),value=!wmIsCombinedView(date);
+  wmCombinedViewFallback.set(key,value);
+  try{if(value)localStorage.setItem(key,'1');else localStorage.removeItem(key);}catch{}
+  renderWorkMemoPanel();
+}
+function wmCombinedRows(date,rows=workMemoTasks(date)){
+  const saved=workMemoDay(date).taskOrder.combined||[];
+  const grouped=[...WM_COMBINED_KINDS].flatMap(kind=>rows.filter(row=>row.kind===kind));
+  const rank=new Map(saved.map((key,i)=>[key,i]));
+  return grouped.sort((a,b)=>(rank.get(a.key)??Infinity)-(rank.get(b.key)??Infinity));
+}
+function wmRowsForOrder(date,kind){return kind==='combined'?wmCombinedRows(date):workMemoTasks(date).filter(row=>row.kind===kind);}
 function wmCommitTaskReorder(date,kind,sourceKey,targetKey,after=false){
-  if(!workMemoDateValid(date)||!WM_GROUPS.some(([g])=>g===kind)||sourceKey===targetKey)return false;
-  const rows=workMemoTasks(date).filter(row=>row.kind===kind);
+  if(!workMemoDateValid(date)||(kind!=='combined'&&!WM_GROUPS.some(([g])=>g===kind))||sourceKey===targetKey)return false;
+  const rows=wmRowsForOrder(date,kind);
   const keys=rows.map(row=>row.key);
   if(!keys.includes(sourceKey)||!keys.includes(targetKey))return false;
   const before=keys.join('\u001f');
@@ -5248,7 +5269,7 @@ function workMemoSave(){save();}
 function workMemoStats(rows,moved=0){
   const active=rows.filter(x=>!x.skipped);
   const done=active.filter(x=>x.done).length,skipped=rows.length-active.length;
-  // v2.175: 최초 업무 수 - 이동 수 = 당일 업무 수 / 완료 수.
+  // v2.177: 최초 업무 수 - 이동 수 = 당일 업무 수 / 완료 수.
   const total=active.length;
   const base=moved?`${total+moved}-${moved}=${total}/${done}`:`${total}/${done}`;
   return {done,total:active.length,skipped,complete:active.length>0&&done===active.length,
@@ -5616,17 +5637,18 @@ function workMemoDayCard(date){
     const missedKey=`missed|${date}`;
     missed=`<details class="wmMissedArea" data-wm-fold-key="${esc(missedKey)}"${wmFoldOpen(missedKey)}><summary class="wmSectionTitle">${esc(workMemoShortDate(prev))} 미완료 <b>${pending.length}건</b></summary>${pending.length?pending.map((x,i)=>`<div class="wmMissed" data-wm-missed="${i}"><strong>${workMemoStarMarkup(x)}${esc(x.title)}${x.originDate?` (${esc(workMemoShortDate(x.originDate))})`:''}</strong><div class="wmMissedAction"><button type="button" data-wm-today="${i}">오늘로</button><span class="wmMissedDatePicker"><button type="button" data-wm-date-toggle="${i}" aria-expanded="false">날짜 지정</button><span class="wmMissedDateTools" hidden><input type="date" value="${date}" aria-label="이동할 날짜"><button type="button" data-wm-move="${i}">이동</button></span></span><button type="button" data-wm-missed-edit="${i}">수정</button><button type="button" class="wmMissedDelete" data-wm-missed-delete="${i}">삭제</button></div></div>`).join(''):'<div class="wmEmpty">전날 미완료 업무 없음</div>'}</details>`;
   }
-  const sections=WM_GROUPS.map(([kind,title])=>{
-    const items=rows.filter(x=>x.kind===kind);
-    const moved=activeMoved.filter(x=>(x.group||(x.daily?'daily':'extra'))===kind);
+  const combined=wmIsCombinedView(date);
+  const groups=combined?[...WM_GROUPS.filter(([kind])=>!WM_COMBINED_KINDS.has(kind)),['combined','통합 업무']]:WM_GROUPS;
+  const sections=groups.map(([kind,title])=>{
+    const items=kind==='combined'?wmCombinedRows(date,rows):rows.filter(x=>x.kind===kind);
+    const moved=activeMoved.filter(x=>{const g=x.group||(x.daily?'daily':'extra');return kind==='combined'?WM_COMBINED_KINDS.has(g):g===kind;});
     const stat=workMemoStats(items,moved.length).label;
     const foldKey=`group|${date}|${kind}`;
     return `<details class="wmSection wmSection-${kind}" data-wm-section="${kind}" data-wm-fold-key="${esc(foldKey)}"${wmFoldOpen(foldKey,kind!=='payment'||items.length>0)}><summary class="wmSectionTitle">${title} <b>${stat}</b></summary>${list(items)}</details>`;
   }).join('');
   return `<article class="wmDayCard ${today?'wmTodayCard':''}" data-wm-date="${date}">
     <div class="wmDayHead"><div><strong>${Number(date.slice(5,7))}/${Number(date.slice(8,10))} <span>(${wd})</span></strong>${today?'<em>오늘</em>':''}</div><div class="wmDayHeadActions">${isTodayWorkPopup?`<button type="button" class="wmCompactNav" data-wm-compact-prev aria-label="이전 날짜">‹</button><input class="wmCompactDate" type="date" data-wm-compact-date value="${date}" aria-label="업무 날짜 선택"><button type="button" class="wmCompactNav" data-wm-compact-next aria-label="다음 날짜">›</button>`:''}<small>${esc(dayStats.label)}</small>${!isTodayWorkPopup?`<button type="button" data-wm-popout="${date}" title="${esc(workMemoShortDate(date))} 업무를 별도 창에서 보기">↗ 팝업</button>`:''}</div></div>
-    <div class="wmDayScroll"><div class="wmDayActions"><button type="button" data-wm-missed-toggle="${date}" class="${workMemoMissedDates.has(date)?'active':''}">전날 못한 일 ${workMemoMissedDates.has(date)?'접기':'불러오기'}</button></div><div class="wmInfo" data-wm-info="${date}">아도라블 일정 자동 연동 · 캘린더와 업무 화면에서 등록·수정 가능</div>
-    <div class="wmBoardNewRow"><button type="button" data-wm-create="${date}">＋ 업무 등록 <small>전달 · 일 · 주 · 월 · 추가업무</small></button></div>
+    <div class="wmDayScroll"><div class="wmDayActions wmDayActionPair"><button type="button" data-wm-missed-toggle="${date}" class="${workMemoMissedDates.has(date)?'active':''}">전날 못한 일 ${workMemoMissedDates.has(date)?'접기':'불러오기'}</button><button type="button" class="wmCreateAction" data-wm-create="${date}" title="전달 · 일 · 주 · 월 · 추가업무 등록">＋ 업무 등록</button></div><div class="wmDayViewLine"><div class="wmInfo" data-wm-info="${date}">아도라블 일정 자동 연동 · 캘린더와 업무 화면에서 등록·수정 가능</div><button type="button" class="wmCombinedToggle ${combined?'active':''}" data-wm-combined-toggle="${date}" aria-pressed="${combined}" title="${combined?'일·주·월·추가업무 분류별 보기':'일·주·월·추가업무를 한 목록에서 순서대로 보기'}">${combined?'분류 보기':'통합 보기'}</button></div>
     ${missed}
     ${sections}
     ${activeMoved.length?`<details class="wmHistory"><summary>다른 날짜로 옮긴 일 ${activeMoved.length}건</summary>${activeMoved.map(x=>`<div>${esc(x.title)} → ${esc(workMemoShortDate(x.toDate))}</div>`).join('')}</details>`:''}
@@ -5938,7 +5960,7 @@ function initWorkMemo(){
     const date=task.closest('.wmDayCard[data-wm-date]')?.dataset.wmDate;
     const row=date?workMemoTasks(date).find(x=>x.key===task.dataset.wmTask):null;
     if(!row)return null;
-    return {sourceKey:row.key,sourceDate:date,kind:row.kind,canMove:!row.done&&!row.skipped,sourceEl:task,active:false,hover:null};
+    return {sourceKey:row.key,sourceDate:date,kind:row.kind,orderKind:task.closest('[data-wm-section]')?.dataset.wmSection==='combined'?'combined':row.kind,canMove:!row.done&&!row.skipped,sourceEl:task,active:false,hover:null};
   };
   const wmFindGestureDrop=(clientX,clientY,gesture)=>{
     const hit=document.elementFromPoint(clientX,clientY);
@@ -5950,6 +5972,17 @@ function initWorkMemo(){
     const task=hit.closest('.wmTask[data-wm-task]');
     const section=hit.closest('.wmSection[data-wm-section]');
     const targetKind=section?.dataset.wmSection;
+    if(gesture.orderKind==='combined'&&targetKind==='combined'){
+      const keys=wmCombinedRows(gesture.sourceDate).map(row=>row.key);
+      const targetKey=task?.dataset.wmTask;
+      if(targetKey&&targetKey!==gesture.sourceKey&&keys.includes(targetKey))return {type:'sort',targetKey,after:keys.indexOf(gesture.sourceKey)<keys.indexOf(targetKey),task};
+      if(!task&&keys.length&&keys.at(-1)!==gesture.sourceKey){
+        const last=keys.at(-1),lastEl=[...section.querySelectorAll('.wmTask[data-wm-task]')].find(x=>x.dataset.wmTask===last);
+        return {type:'sort',targetKey:last,after:true,task:lastEl};
+      }
+      return null;
+    }
+    if(targetKind==='combined')return null; // 분류를 알 수 없는 통합 박스에는 분류 변경하지 않음
     if(targetKind && targetKind!==gesture.kind && WM_GROUPS.some(([g])=>g===targetKind)){
       const targetTask=task?.dataset.wmKind===targetKind?task:null;
       const rect=targetTask?.getBoundingClientRect();
@@ -5996,7 +6029,7 @@ function initWorkMemo(){
     if(!wasActive)return;
     wmBlockClickUntil=Date.now()+650;
     if(found?.type==='sort'){
-      const changed=wmCommitTaskReorder(gesture.sourceDate,gesture.kind,gesture.sourceKey,found.targetKey,found.after);
+      const changed=wmCommitTaskReorder(gesture.sourceDate,gesture.orderKind,gesture.sourceKey,found.targetKey,found.after);
       if(changed){
         // Save() redraws the board; show clear local feedback without implying Firebase success.
         const info=panel?.querySelector(`[data-wm-date="${gesture.sourceDate}"] [data-wm-info]`);
@@ -6135,6 +6168,7 @@ function initWorkMemo(){
     if(btn.hasAttribute('data-wm-compact-prev')){setWorkMemoPopupDate(ds(add(parse(workMemoDate),-1)));return;}
     if(btn.hasAttribute('data-wm-compact-next')){setWorkMemoPopupDate(ds(add(parse(workMemoDate),1)));return;}
     if(btn.dataset.wmPopout){openTodayWorkWindow(btn.dataset.wmPopout);return;}
+    if(btn.dataset.wmCombinedToggle){wmToggleCombinedView(btn.dataset.wmCombinedToggle);return;}
     if(btn.dataset.wmCreate){workMemoCreateTask(btn.dataset.wmCreate);return;}
     if(btn.dataset.wmDirectDateToggle!==undefined){
       const tools=btn.closest('.wmTask')?.querySelector('.wmTaskDirectDateTools');
@@ -8419,7 +8453,7 @@ function downloadBackup(){
   const now=new Date();
   const payload={
     type:'my-calendar-backup',
-    appVersion:'2.175',
+    appVersion:'2.177',
     exportedAt:now.toISOString(),
     accountEmail:currentUser.email||'',
     state
