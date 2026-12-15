@@ -5144,3 +5144,8 @@ body:not(.todayWorkPopup)>header.calendarHeader .dateNavButtons{padding:0!import
   text-decoration:none;
   flex:none;
 }
+
+/* v2.171: preserve readable carryover labels in calendar and work lists. */
+.carryStatusLine{display:flex;flex-wrap:wrap;gap:2px;margin-top:2px;line-height:1.2;min-width:0}
+.carryStatusLine .carryBadge,.wmTaskLabel .carryBadge,.wmPopupTaskMain .carryBadge{font-size:9px!important;line-height:1.25;white-space:normal;max-width:100%;text-decoration:none!important;opacity:1;vertical-align:middle}
+.wmTaskLabel .carryBadge,.wmPopupTaskMain .carryBadge{margin-left:4px!important}
