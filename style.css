@@ -4979,6 +4979,7 @@ body.wmBoardPointerSorting,body.wmBoardPointerSorting *{user-select:none!importa
 #paymentPendingOpen .paymentPendingCount{color:#6d7972}
 #paymentPendingOpen .paymentPendingCount.hasPending,#wmPaymentPendingOpen .hasPending{color:#37684c;font-weight:600}
 #wmPaymentPendingOpen{flex-shrink:0}
+#wmPaymentPendingOpen[hidden]{display:none!important}
 #paymentPendingDlg{width:min(520px,94vw);padding:18px;color:#303c35;overflow:auto;background:#fff}
 .paymentPendingTop{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px}
 .paymentPendingTop h3{font-size:17px;font-weight:500;margin:0}

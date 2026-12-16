@@ -1,6 +1,6 @@
-import { initPrivacyLock } from './privacy-lock.js?v=2.181';
-import { createTimetableFeature, defaultTimetable, normalizeTimetable } from './timetable.js?v=2.181';
-import { createEventPhotoManager, normalizeEventPhotos } from './event-photos.js?v=2.181';
+import { initPrivacyLock } from './privacy-lock.js?v=2.182';
+import { createTimetableFeature, defaultTimetable, normalizeTimetable } from './timetable.js?v=2.182';
+import { createEventPhotoManager, normalizeEventPhotos } from './event-photos.js?v=2.182';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
 import {
   getAuth, setPersistence, browserLocalPersistence, onAuthStateChanged,
@@ -95,7 +95,7 @@ function normalizeHeaderGoalColors(raw,goalCount){
 }
 
 const defaultState = () => ({
-  version: '2.181',
+  version: '2.182',
   calendars: [
     {id:'work',name:'아도라블',color:'#bfe8c9',order:1,period:'오전',capacity:5,capacityUnknown:false,capacityByDay:Object.fromEntries([0,1,2,3,4,5,6].map(d=>[d,{hours:d===0||d===6?0:5,unknown:false}])),parentId:''},
     {id:'personal',name:'개인업무',color:'#d9d9d9',order:2,period:'오후',capacity:3,capacityUnknown:false,capacityByDay:Object.fromEntries([0,1,2,3,4,5,6].map(d=>[d,{hours:d===0||d===6?0:3,unknown:false}])),parentId:''},
@@ -453,7 +453,7 @@ function normalizeState(raw){
     }
   });
   return {
-    version: '2.181',
+    version: '2.182',
     calendars,
     timetable: normalizeTimetable(s.timetable),
     trash: Array.isArray(s.trash) ? s.trash.filter(x=>x && x.id && x.type && x.title && x.deletedAt).slice(0,50).map(x=>({...x})) : [],
@@ -2838,10 +2838,15 @@ function renderFlexible(){
 
 // v2.161: 전달만 완료된 실제 납부 회차를 전체 기간에서 조회합니다.
 // 기존 데이터에 별도 사본을 추가하지 않고 원본 ID와 회차 날짜를 사용합니다.
-function pendingDeliveredPayments(){
+// v2.182: work-board pending payments are scoped to the Adorable calendar tree.
+let paymentPendingScope='all';
+function workPaymentPendingEnabled(){
+  return state.calendars.some(c=>c.paymentTwoStage&&isAdorableCalendar(c.id));
+}
+function pendingDeliveredPayments(scope='all'){
   const rows=[];
   for(const e of state.events){
-    if(!isTwoStagePayment(e))continue;
+    if(!isTwoStagePayment(e)||(scope==='work'&&!isAdorableCalendar(e.calId)))continue;
     const repeating=(e.repeat||'none')!=='none';
     const candidates=repeating?[...new Set(e.paymentDeliveredDates||[])]:e.paymentDelivered?[e.date]:[];
     const excluded=new Set(e.excludedDates||[]);
@@ -2854,9 +2859,19 @@ function pendingDeliveredPayments(){
   return rows.sort((a,b)=>a.occ.localeCompare(b.occ)||String(a.e.title||'').localeCompare(String(b.e.title||''),'ko')||String(a.e.id).localeCompare(String(b.e.id)));
 }
 function renderPaymentPending(){
-  const rows=pendingDeliveredPayments();
-  $$('[data-payment-pending-count]').forEach(x=>{x.textContent=String(rows.length);x.classList.toggle('hasPending',rows.length>0);});
+  const allRows=pendingDeliveredPayments();
+  const workEnabled=workPaymentPendingEnabled();
+  const workRows=workEnabled?allRows.filter(({e})=>isAdorableCalendar(e.calId)):[];
+  const workButton=$('#wmPaymentPendingOpen');
+  if(workButton)workButton.hidden=!workEnabled;
+  $$('[data-payment-pending-count]').forEach(x=>{
+    const count=x.closest('#wmPaymentPendingOpen')?workRows.length:allRows.length;
+    x.textContent=String(count);x.classList.toggle('hasPending',count>0);
+  });
   const dlg=$('#paymentPendingDlg'); if(!dlg?.open)return;
+  if(paymentPendingScope==='work'&&!workEnabled){closeDialog(dlg);return;}
+  const rows=paymentPendingScope==='work'?workRows:allRows;
+  $('#paymentPendingScopeLabel').textContent=paymentPendingScope==='work'?'전체 기간 · 아도라블 및 하위 캘린더':'전체 기간 · 모든 캘린더';
   const sum=rows.reduce((n,{e})=>n+(Number(e.paymentAmount)>0?Number(e.paymentAmount):0),0);
   const unknown=rows.filter(({e})=>!(Number(e.paymentAmount)>0)).length;
   $('#paymentPendingSummary').textContent=`${rows.length}건 · ${sum.toLocaleString('ko-KR')}원${unknown?` (금액 미입력 ${unknown}건 제외)`:''}`;
@@ -2867,19 +2882,21 @@ function renderPaymentPending(){
   }).join('')||'<div class="paymentPendingEmpty">전달완료 후 납부대기 중인 내역이 없습니다.</div>';
   container.scrollTop=top;
 }
-function openPaymentPending(){
+function openPaymentPending(scope='all'){
   if(document.documentElement.dataset.privacyLocked==='true'||document.documentElement.dataset.startupLoading)return;
+  if(scope==='work'&&!workPaymentPendingEnabled())return;
+  paymentPendingScope=scope==='work'?'work':'all';
   openDialog($('#paymentPendingDlg'));
   renderPaymentPending();
 }
 function completePendingPayment(id,occ){
   // Revalidate against live state: a concurrent completion must never be toggled off.
-  if(!pendingDeliveredPayments().some(x=>x.e.id===id&&x.occ===occ)){renderPaymentPending();return false;}
+  if(!pendingDeliveredPayments(paymentPendingScope).some(x=>x.e.id===id&&x.occ===occ)){renderPaymentPending();return false;}
   toggleDone(id,occ);
   return true;
 }
-$('#paymentPendingOpen').onclick=openPaymentPending;
-$('#wmPaymentPendingOpen').onclick=openPaymentPending;
+$('#paymentPendingOpen').onclick=()=>openPaymentPending('all');
+$('#wmPaymentPendingOpen').onclick=()=>openPaymentPending('work');
 $('#paymentPendingClose').onclick=()=>closeDialog($('#paymentPendingDlg'));
 $('#paymentPendingDone').onclick=()=>closeDialog($('#paymentPendingDlg'));
 $('#paymentPendingRows').addEventListener('change',ev=>{
@@ -8484,7 +8501,7 @@ function downloadBackup(){
   const now=new Date();
   const payload={
     type:'my-calendar-backup',
-    appVersion:'2.181',
+    appVersion:'2.182',
     exportedAt:now.toISOString(),
     accountEmail:currentUser.email||'',
     state
