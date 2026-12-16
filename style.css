@@ -5189,3 +5189,56 @@ body:not(.todayWorkPopup)>header.calendarHeader .dateNavButtons{padding:0!import
 @media (max-width:760px) {
   .wmPanel .wmDayCard .wmSection-combined > .wmTask[data-wm-kind] { padding-left:2px; }
 }
+
+/* v2.180 — single-row toolbar in standalone work windows (including document PiP). */
+body.todayWorkPopup .wmPanel .wmDayHead.wmCompactToolbar{
+  display:flex!important;flex-wrap:nowrap!important;justify-content:flex-start!important;
+  align-items:center!important;gap:3px!important;padding:4px 5px!important;
+  min-width:0;box-sizing:border-box;white-space:nowrap;overflow-x:auto;scrollbar-width:none;
+}
+body.todayWorkPopup .wmCompactToolbar::-webkit-scrollbar{display:none}
+body.todayWorkPopup .wmCompactToolbar .wmCompactIcon{
+  box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;flex:0 0 24px;
+  width:24px;min-width:24px;height:25px;min-height:25px;padding:0!important;
+  border:1px solid #ccd7e5;border-radius:3px;background:#f7fbff;color:#455a79;cursor:pointer;
+}
+body.todayWorkPopup .wmCompactToolbar .wmCompactIcon svg{width:15px;height:15px;flex:none;pointer-events:none}
+body.todayWorkPopup .wmCompactToolbar .wmCompactIcon:hover{background:#e9f2ff}
+body.todayWorkPopup .wmCompactToolbar .wmCombinedToggle.active{background:#e9eefb;border-color:#aebee1;color:#405b92}
+body.todayWorkPopup .wmCompactToolbar .wmCompactMissed.active{background:#fff1e7;color:#ab5434}
+body.todayWorkPopup .wmCompactToolbar .wmCreateAction{background:#edf5ff;color:#245b9a;border-color:#abc7e6}
+body.todayWorkPopup .wmCompactToolbar .wmCompactDateControl{
+  box-sizing:border-box;position:relative;display:inline-flex;align-items:center;justify-content:center;
+  flex:0 0 auto;height:25px;padding:0 4px;border:1px solid #d6dfe9;border-radius:3px;background:white;
+  font-size:11px;color:#2b4059;white-space:nowrap;cursor:pointer;
+}
+body.todayWorkPopup .wmCompactDateControl>span{display:inline-flex;align-items:center;gap:3px;pointer-events:none}
+body.todayWorkPopup .wmCompactDateControl svg{width:13px;height:13px;flex:none}
+body.todayWorkPopup .wmCompactDateControl.isToday{color:#2f6dcc;background:#f1f6ff}
+body.todayWorkPopup .wmCompactDateControl:focus-within{outline:2px solid #aebee1;outline-offset:1px}
+body.todayWorkPopup .wmCompactDateControl input.wmCompactDate{
+  position:absolute!important;inset:0!important;box-sizing:border-box!important;width:100%!important;height:100%!important;
+  min-width:0!important;margin:0!important;padding:0!important;opacity:0!important;cursor:pointer!important;
+}
+body.todayWorkPopup .wmCompactDateControl input::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;cursor:pointer}
+body.todayWorkPopup .wmCompactToolbar .wmCompactCount{margin-left:auto;font-size:10px!important;font-variant-numeric:tabular-nums;white-space:nowrap;flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:280px){
+  body.todayWorkPopup .wmPanel .wmDayHead.wmCompactToolbar{gap:2px!important;padding:3px 4px!important}
+  body.todayWorkPopup .wmCompactToolbar .wmCompactIcon{flex-basis:21px;width:21px;min-width:21px;height:24px;min-height:24px}
+  body.todayWorkPopup .wmCompactToolbar .wmCompactDateControl{height:24px;padding:0 3px}
+}
+@media(max-width:230px){body.todayWorkPopup .wmCompactToolbar .wmCompactCount{display:none}}
+/* Do not force a new row for the merged months; only wrap if text really needs room. */
+.wmPanel .wmTaskLabel.hasMergedMonths{display:block;min-width:0;overflow-wrap:anywhere}
+.wmTaskLabel .manualMergeWorkBadge,.wmPopupTask .manualMergeWorkBadge{
+  display:inline-block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:baseline;
+  max-width:100%;font-size:10px;line-height:1.2;padding:1px 3px;border-radius:3px;
+}
+/* A narrow desktop PiP is not a phone: reclaim the edit/skip button space. */
+@media(max-width:360px) and (hover:hover) and (pointer:fine){
+  body.todayWorkPopup .wmPanel .wmDayCard .wmTask{gap:3px;padding-left:3px;padding-right:3px}
+  body.todayWorkPopup .wmPanel .wmDayCard .wmTask label{gap:4px}
+  body.todayWorkPopup .wmPanel .wmDayCard .wmTaskEditBtn{width:20px!important;min-width:20px!important;height:20px!important;min-height:20px!important}
+  body.todayWorkPopup .wmPanel .wmDayCard .wmTask .wmSkipAction{width:20px!important;min-width:20px!important;height:20px!important;min-height:20px!important;flex-basis:20px!important}
+  body.todayWorkPopup .wmDayScroll{padding:3px 4px!important}
+}
