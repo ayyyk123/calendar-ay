@@ -1,6 +1,6 @@
-import { initPrivacyLock } from './privacy-lock.js?v=2.182';
-import { createTimetableFeature, defaultTimetable, normalizeTimetable } from './timetable.js?v=2.182';
-import { createEventPhotoManager, normalizeEventPhotos } from './event-photos.js?v=2.182';
+import { initPrivacyLock } from './privacy-lock.js?v=2.183';
+import { createTimetableFeature, defaultTimetable, normalizeTimetable } from './timetable.js?v=2.183';
+import { createEventPhotoManager, normalizeEventPhotos } from './event-photos.js?v=2.183';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
 import {
   getAuth, setPersistence, browserLocalPersistence, onAuthStateChanged,
@@ -95,7 +95,7 @@ function normalizeHeaderGoalColors(raw,goalCount){
 }
 
 const defaultState = () => ({
-  version: '2.182',
+  version: '2.183',
   calendars: [
     {id:'work',name:'아도라블',color:'#bfe8c9',order:1,period:'오전',capacity:5,capacityUnknown:false,capacityByDay:Object.fromEntries([0,1,2,3,4,5,6].map(d=>[d,{hours:d===0||d===6?0:5,unknown:false}])),parentId:''},
     {id:'personal',name:'개인업무',color:'#d9d9d9',order:2,period:'오후',capacity:3,capacityUnknown:false,capacityByDay:Object.fromEntries([0,1,2,3,4,5,6].map(d=>[d,{hours:d===0||d===6?0:3,unknown:false}])),parentId:''},
@@ -453,7 +453,7 @@ function normalizeState(raw){
     }
   });
   return {
-    version: '2.182',
+    version: '2.183',
     calendars,
     timetable: normalizeTimetable(s.timetable),
     trash: Array.isArray(s.trash) ? s.trash.filter(x=>x && x.id && x.type && x.title && x.deletedAt).slice(0,50).map(x=>({...x})) : [],
@@ -4434,9 +4434,23 @@ function mobileRootSectionHtml(date,root,es,visibleIds){
   const displayCal=singleChildOnly?members[0]:root;
   const body=normal.map(e=>{
     const c=cal(e.calId), isSub=!singleChildOnly&&e.calId!==root.id;
-    return `<div class="mobileCalendarEvent ${isSub?'sub':''}">${isSub?`<span class="mobileCalTag" style="--tag-color:${esc(c.color)}">↳ ${esc(c.name)}</span>`:''}${eventItemHtml(e,false)}</div>`;
+    return `<div class="mobileCalendarEvent ${isSub?'sub':''}"${isSub?` data-sub-cal-id="${esc(e.calId)}"`:''}>${isSub?`<span class="mobileCalTag" style="--tag-color:${esc(c.color)}">↳ ${esc(c.name)}</span>`:''}${eventItemHtml(e,false)}</div>`;
   }).join('');
   return mobileSectionHtml(`cal:${displayCal.id}`,displayCal.name,displayCal.color,body,meta);
+}
+// Keep one visible label per consecutive sub-calendar run, based on the final
+// display order (after work summaries and morning tasks have been rearranged).
+function refreshMobileCalendarTags(root){
+  if(!root?.classList.contains('mobileScheduleView'))return;
+  for(const body of root.querySelectorAll('.mobileAgendaBody')){
+    let previousSubCalId='';
+    for(const row of body.children){
+      const subCalId=row.matches('.mobileCalendarEvent')?(row.dataset.subCalId||''):'';
+      const tag=row.querySelector(':scope > .mobileCalTag');
+      if(tag)tag.hidden=!!subCalId&&subCalId===previousSubCalId;
+      previousSubCalId=subCalId;
+    }
+  }
 }
 function renderMobileSchedule(days,map){
   const keys=days.map(ds);
@@ -6315,6 +6329,7 @@ function render(forceStartup=false){
   }
   ({week:renderWeek,'2week':()=>renderMultiWeek(2),'3week':()=>renderMultiWeek(3),'4week':()=>renderMultiWeek(4),month:renderMonth,day:renderDay,list:renderList,diary:renderDiaryMain}[view]||renderWeek)();
   compactDailyEventsInCalendar();
+  refreshMobileCalendarTags(main);
   timetableFeature.injectIcons();
   if(workGroupPopupState)refreshWorkGroupPopup();
   if(workMemoVisible) renderWorkMemoPanel();
@@ -8501,7 +8516,7 @@ function downloadBackup(){
   const now=new Date();
   const payload={
     type:'my-calendar-backup',
-    appVersion:'2.182',
+    appVersion:'2.183',
     exportedAt:now.toISOString(),
     accountEmail:currentUser.email||'',
     state

@@ -1398,6 +1398,7 @@ body.resizingLaneLabel *{
     overflow:hidden;
     text-overflow:ellipsis;
   }
+  .mobileCalTag[hidden]{display:none!important}
   .mobileScheduleView .dragHandle{display:none!important}
 
   .sidebarSectionToggle{width:22px;height:22px;min-width:22px;font-size:12px}
