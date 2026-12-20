@@ -5342,3 +5342,29 @@ body:not(.todayWorkPopup)>header.calendarHeader .unifiedCalendarControl svg{disp
 .scheduleLaneCell .wmGroup-payment .wmGroupCountBtn,.scheduleLaneCell .wmGroup-goldenpig-payment .wmGroupCountBtn,
 .month .wmGroup-payment .wmGroupCountBtn,.month .wmGroup-goldenpig-payment .wmGroupCountBtn,
 .multiCompactView .wmGroup-payment .wmGroupCountBtn,.multiCompactView .wmGroup-goldenpig-payment .wmGroupCountBtn{font-size:9px!important;letter-spacing:-.2px!important;padding-inline:1px!important}
+
+/* v2.187: the ordinary popup uses a 17px checkbox column, but the two-stage
+   payment labels need their own intrinsic-width column. Keep the title
+   separate, and allow long titles to wrap within the remaining width. */
+#wmGroupPopup .wmPopupTask.paymentTwoStage .wmPopupTaskMain{
+  grid-template-columns:max-content minmax(0,1fr)!important;
+  column-gap:9px!important;
+}
+#wmGroupPopup .wmPopupTask.paymentTwoStage .wmPopupTaskMain>.paymentStageControls{
+  display:grid!important;
+  grid-template-columns:max-content!important;
+  justify-items:start!important;
+  align-content:start!important;
+  gap:4px!important;
+  width:max-content!important;
+  min-width:max-content!important;
+  max-width:none!important;
+  white-space:nowrap!important;
+}
+#wmGroupPopup .wmPopupTask.paymentTwoStage .wmPopupTaskMain>.paymentStageControls>label{
+  white-space:nowrap!important;
+}
+#wmGroupPopup .wmPopupTask.paymentTwoStage .wmPopupTaskMain>span:not(.paymentStageControls){
+  min-width:0!important;
+  overflow-wrap:anywhere!important;
+}
