@@ -1,6 +1,6 @@
-import { initPrivacyLock } from './privacy-lock.js?v=2.183';
-import { createTimetableFeature, defaultTimetable, normalizeTimetable } from './timetable.js?v=2.183';
-import { createEventPhotoManager, normalizeEventPhotos } from './event-photos.js?v=2.183';
+import { initPrivacyLock } from './privacy-lock.js?v=2.184';
+import { createTimetableFeature, defaultTimetable, normalizeTimetable } from './timetable.js?v=2.184';
+import { createEventPhotoManager, normalizeEventPhotos } from './event-photos.js?v=2.184';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
 import {
   getAuth, setPersistence, browserLocalPersistence, onAuthStateChanged,
@@ -95,7 +95,7 @@ function normalizeHeaderGoalColors(raw,goalCount){
 }
 
 const defaultState = () => ({
-  version: '2.183',
+  version: '2.184',
   calendars: [
     {id:'work',name:'아도라블',color:'#bfe8c9',order:1,period:'오전',capacity:5,capacityUnknown:false,capacityByDay:Object.fromEntries([0,1,2,3,4,5,6].map(d=>[d,{hours:d===0||d===6?0:5,unknown:false}])),parentId:''},
     {id:'personal',name:'개인업무',color:'#d9d9d9',order:2,period:'오후',capacity:3,capacityUnknown:false,capacityByDay:Object.fromEntries([0,1,2,3,4,5,6].map(d=>[d,{hours:d===0||d===6?0:3,unknown:false}])),parentId:''},
@@ -110,7 +110,7 @@ const defaultState = () => ({
   diary: {},
   actualWork: {},
   workMemos: {},
-  settings: { headerGoals: [], headerGoalColors: [], hiddenCalendars: [], weekdayWidths:[100,100,100,100,100,100,100], weekdayWidthMode:'ratio', weekdayWidthReference:0, fixedPanelsCollapsed: { recurring:false, archivedRecurring:true, manual:false, flexible:false, purchase:false, payment:false }, sidebarCalendarGroupsCollapsed: { recurring:{}, archivedRecurring:{}, manual:{}, flexible:{}, payment:{} }, sidebarSectionOrder:['calendar','fixed','flexible','purchase','payment','dday','diary'], sidebarSectionsCollapsed:{}, laneHeights:{}, laneCollapsed:{}, laneLabelWidth:72, mobileSectionsCollapsed:{}, dayLaneHeights:{}, dayLaneManual:{}, workloadRange:'week', weekViewMode:'detailed', monthShowCommonWithFocus:true, selectedDdayId:'' }
+  settings: { headerGoals: [], headerGoalColors: [], hiddenCalendars: [], weekdayWidths:[100,100,100,100,100,100,100], weekdayWidthMode:'ratio', weekdayWidthReference:0, fixedPanelsCollapsed: { recurring:false, archivedRecurring:true, manual:false, flexible:false, purchase:false, payment:false }, sidebarCalendarGroupsCollapsed: { recurring:{}, archivedRecurring:{}, manual:{}, flexible:{}, payment:{} }, sidebarSectionOrder:['calendar','fixed','flexible','purchase','payment','dday','diary'], sidebarSectionsCollapsed:{}, laneHeights:{}, laneCollapsed:{}, laneLabelWidth:72, mobileSectionsCollapsed:{}, dayLaneHeights:{}, dayLaneManual:{}, workloadRange:'week', weekViewMode:'detailed', unifiedCalendar:false, unifiedCalendarSplit:false, unifiedCalendarDays:{}, monthShowCommonWithFocus:true, selectedDdayId:'' }
 });
 
 let state = defaultState();
@@ -453,7 +453,7 @@ function normalizeState(raw){
     }
   });
   return {
-    version: '2.183',
+    version: '2.184',
     calendars,
     timetable: normalizeTimetable(s.timetable),
     trash: Array.isArray(s.trash) ? s.trash.filter(x=>x && x.id && x.type && x.title && x.deletedAt).slice(0,50).map(x=>({...x})) : [],
@@ -582,6 +582,9 @@ function normalizeState(raw){
       laneLabelWidth: (()=>{ const v=Number(s.settings?.laneLabelWidth); return v>=48?Math.max(48,Math.min(180,v)):72; })(),
       workloadRange: ['week','month','year'].includes(s.settings?.workloadRange) ? s.settings.workloadRange : 'week',
       weekViewMode: s.settings?.weekViewMode==='compact' ? 'compact' : 'detailed',
+      unifiedCalendar: !!s.settings?.unifiedCalendar,
+      unifiedCalendarSplit: !!s.settings?.unifiedCalendarSplit,
+      unifiedCalendarDays: normalizeUnifiedCalendarDays(s.settings?.unifiedCalendarDays),
       monthShowCommonWithFocus: s.settings?.monthShowCommonWithFocus!==false,
       headerGoals: normalizeHeaderGoals(s.settings?.headerGoals),
       headerGoalColors: normalizeHeaderGoalColors(s.settings?.headerGoalColors, normalizeHeaderGoals(s.settings?.headerGoals).length),
@@ -4575,6 +4578,279 @@ function bindWeekdayWidthResizers(){
   });
 }
 
+// v2.184: calendar unified display has its own day-specific order/period data.
+// Neither the original calendar group nor the event's time, date, recurrence or
+// classified order is changed by arranging a card within the same date.
+const UNIFIED_PERIODS=[['morning','오전'],['afternoon','오후'],['evening','저녁'],['unassigned','미배정']];
+function normalizeUnifiedCalendarDays(raw){
+  const out={};
+  if(!raw||typeof raw!=='object'||Array.isArray(raw))return out;
+  for(const [date,layout] of Object.entries(raw)){
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!layout||typeof layout!=='object')continue;
+    const validKey=k=>typeof k==='string'&&k.length>0&&k.length<=500;
+    const order=Array.isArray(layout.order)?[...new Set(layout.order.filter(validKey))]:[];
+    const sections=Object.fromEntries(Object.entries(layout.sections||{}).filter(([k,v])=>validKey(k)&&['morning','afternoon','evening','unassigned'].includes(v)));
+    if(order.length||Object.keys(sections).length)out[date]={order,sections};
+  }
+  return out;
+}
+function isUnifiedCalendarView(){
+  return (view==='day'||view==='week')&&!!state.settings.unifiedCalendar;
+}
+function updateUnifiedCalendarControls(){
+  const available=view==='day'||view==='week';
+  const enabled=isUnifiedCalendarView();
+  const toggle=$('#unifiedCalendarToggle'),split=$('#unifiedCalendarSplit');
+  if(!toggle||!split)return;
+  toggle.hidden=!available;
+  toggle.classList.toggle('active',enabled);
+  toggle.title=enabled?'분류보기로 전환':'통합보기로 전환';
+  toggle.setAttribute('aria-label',toggle.title);
+  toggle.setAttribute('aria-pressed',String(enabled));
+  split.hidden=!enabled;
+  const divided=!!state.settings.unifiedCalendarSplit;
+  split.classList.toggle('active',divided);
+  split.title=divided?'오전·오후·저녁 구역 해제':'오전·오후·저녁 구역 나누기';
+  split.setAttribute('aria-label',split.title);
+  split.setAttribute('aria-pressed',String(divided));
+}
+$('#unifiedCalendarToggle').onclick=()=>{
+  if(view!=='day'&&view!=='week')return;
+  state.settings.unifiedCalendar=!state.settings.unifiedCalendar;
+  save();
+};
+$('#unifiedCalendarSplit').onclick=()=>{
+  if(!isUnifiedCalendarView())return;
+  state.settings.unifiedCalendarSplit=!state.settings.unifiedCalendarSplit;
+  save();
+};
+function unifiedCalendarInitialItems(es){
+  // Same initial section sequence as detailed calendar; all source cards stay
+  // in a single date list, including virtual preparation and purchase cards.
+  const rank=e=>isPreparationManagedItem(e)?1:(
+    e.kind==='anniversary'||e.kind==='appointment'?0:
+    isQuickLaneItem(e)?2:e.kind==='payment'?3:4);
+  return [...(es||[])].sort((a,b)=>rank(a)-rank(b));
+}
+function unifiedCalendarKey(card){
+  if(card.classList.contains('wmGroupSummary'))return JSON.stringify(['summary',card.dataset.workGroup]);
+  const d=card.dataset;
+  return JSON.stringify(['event',d.eid||'',d.occurrence||'',d.prepKey||'',d.purchaseId||'']);
+}
+function unifiedCalendarDay(date){
+  return state.settings.unifiedCalendarDays?.[date]||{order:[],sections:{}};
+}
+function unifiedCalendarDefaultPeriod(card,date){
+  if(card.classList.contains('wmGroupSummary')||card.dataset.prepDay==='1'||card.dataset.purchaseDue==='1')return 'unassigned';
+  const event=state.events.find(e=>String(e.id)===card.dataset.eid);
+  if(!event)return 'unassigned';
+  if(event.workMorning)return 'morning';
+  if(event.allDay||!/^([01]\d|2[0-3]):[0-5]\d$/.test(event.start||'')||card.dataset.occurrence!==date)return 'unassigned';
+  const hour=Number(event.start.slice(0,2));
+  return hour<12?'morning':hour<18?'afternoon':'evening';
+}
+function unifiedCalendarPeriod(card,date,layout=unifiedCalendarDay(date)){
+  return layout.sections?.[unifiedCalendarKey(card)]||unifiedCalendarDefaultPeriod(card,date);
+}
+function unifiedCalendarSorted(cards,layout){
+  const rank=new Map(layout.order.map((key,i)=>[key,i]));
+  return [...cards].sort((a,b)=>(rank.get(unifiedCalendarKey(a))??Infinity)-(rank.get(unifiedCalendarKey(b))??Infinity));
+}
+function unifiedCalendarDateHead(d,index,count,map){
+  const date=ds(d),dow=d.getDay(),holiday=holidayLabel(date),today=date===ds(new Date()),hasDiary=!!state.diary[date]?.text;
+  const marker=selectedDdayMarkerHtml(date,'unifiedDdayOffset');
+  const css=[today?'today':'',dow===0?'sunday':'',dow===6?'saturday':'',holidayClass(date)].filter(Boolean).join(' ');
+  return `<div class="unifiedDateHead ${css}" style="--unified-col:${index+1}" data-weekday-index="${index}" data-unified-head-date="${date}"><div class="unifiedDateLine"><b>${d.getMonth()+1}/${d.getDate()} <small>${['일','월','화','수','목','금','토'][dow]}</small></b>${marker}<button class="diaryBtn ${hasDiary?'hasDiary':''}" type="button" data-diarydate="${date}" title="${hasDiary?'다이어리 보기':'다이어리 작성'}" aria-label="다이어리">${diaryIconHtml(hasDiary)}</button><button class="unifiedAddEvent" data-unified-add="${date}" type="button" title="일정 추가" aria-label="일정 추가">＋</button></div>${holiday?`<small class="holidayName">${esc(holiday)}</small>`:''}<div class="unifiedDateLoad">${daySummaryHtml(date,map[date]||[])}</div>${count>1?`<span class="weekdayWidthHandle" data-weekday-resize="${index}" title="요일 너비 조절"></span>`:''}</div>`;
+}
+function renderUnifiedCalendar(){
+  const week=view==='week',mobile=isMobileSchedule();
+  const start=week?startWeek(cursor):cursor;
+  const days=week?Array.from({length:7},(_,i)=>add(start,i)):[cursor];
+  const last=days[days.length-1],map=buildOccurrenceMap(ds(start),ds(last),{calendarIds:focusedCalendarIds()});
+  if(week)setRangeLabel(`${start.getFullYear()}. ${start.getMonth()+1}. ${start.getDate()} - ${last.getFullYear()}. ${last.getMonth()+1}. ${last.getDate()}${focusSuffix()}`,`${start.getMonth()+1}/${start.getDate()}–${last.getMonth()+1}/${last.getDate()}${compactFocusSuffix()}`);
+  else setRangeLabel(`${ds(cursor)}${focusSuffix()}`,`${ds(cursor).slice(5).replace('-','/')}${compactFocusSuffix()}`);
+  const keys=days.map(ds);
+  if(mobile&&week&&!keys.includes(mobileSelectedDate)){
+    const today=ds(new Date());
+    mobileSelectedDate=keys.includes(today)?today:(keys.includes(ds(cursor))?ds(cursor):keys[0]);
+  }
+  const shown=mobile&&week?days.filter(d=>ds(d)===mobileSelectedDate):days;
+  const main=$('#main');
+  main.className=`unifiedCalendarView ${shown.length===7?'unifiedWeekView':'unifiedSingleView'}`;
+  main.innerHTML=(mobile&&week?mobileWeekStripHtml(days,map):'')+`<div class="unifiedCalendarGrid" style="--unified-count:${shown.length}">${shown.map((d,i)=>{
+    const date=ds(d);
+    return `<div class="unifiedDayColumn" data-unified-date="${date}" style="--unified-col:${i+1}">${unifiedCalendarDateHead(d,i,shown.length,map)}<div class="unifiedDayList" data-dropdate="${date}">${unifiedCalendarInitialItems(map[date]).map(e=>eventItemHtml(e,false)).join('')}</div></div>`;
+  }).join('')}</div>`;
+  main.querySelectorAll('[data-mobile-date]').forEach(btn=>btn.onclick=()=>{
+    mobileSelectedDate=btn.dataset.mobileDate;render();
+  });
+  main.querySelectorAll('[data-unified-add]').forEach(btn=>btn.onclick=()=>openEvent(btn.dataset.unifiedAdd));
+}
+function unifiedCalendarCards(column){
+  return [...column.querySelectorAll('.unifiedDayList > .item,.unifiedDayList > .wmGroupSummary')];
+}
+// Keep existing keys from temporarily hidden/filtered calendars in the layout.
+function unifiedMergeVisibleOrder(saved,visible,reordered){
+  const set=new Set(visible),missing=reordered.slice(),result=[];
+  for(const key of saved){
+    if(set.has(key)){if(missing.length)result.push(missing.shift());}
+    else result.push(key);
+  }
+  return [...new Set([...result,...missing])];
+}
+function unifiedReorderKeys(visible,source,target,before){
+  if(!visible.includes(source)||source===target||target&&!visible.includes(target))return null;
+  const next=visible.filter(k=>k!==source);
+  const index=target?next.indexOf(target):next.length;
+  next.splice(target?index+(before?0:1):index,0,source);
+  return next;
+}
+function unifiedCommitArrangement(column,source,target='',before=false,period=''){
+  const date=column.dataset.unifiedDate;
+  if(!workMemoDateValid(date))return false;
+  const cards=unifiedCalendarCards(column),visible=cards.map(unifiedCalendarKey);
+  const layout=unifiedCalendarDay(date),sourceCard=cards.find(card=>unifiedCalendarKey(card)===source);
+  if(!sourceCard||source===target)return false;
+  if(period&&!UNIFIED_PERIODS.some(([id])=>id===period))return false;
+  const next=unifiedReorderKeys(visible,source,target,before);
+  if(!next)return false;
+  const oldPeriod=unifiedCalendarPeriod(sourceCard,date,layout);
+  if(next.every((k,i)=>k===visible[i])&&(!period||period===oldPeriod))return false;
+  state.settings.unifiedCalendarDays=state.settings.unifiedCalendarDays||{};
+  const sections={...layout.sections};
+  if(period)sections[source]=period;
+  state.settings.unifiedCalendarDays[date]={order:unifiedMergeVisibleOrder(layout.order,visible,next),sections};
+  save();return true;
+}
+function unifiedMoveToPeriod(column,card,period){
+  const source=unifiedCalendarKey(card);
+  const zone=[...column.querySelectorAll('.unifiedDayList')].find(el=>el.dataset.unifiedPeriod===period);
+  if(!zone)return false;
+  const siblings=[...zone.children].filter(el=>el.matches('.item,.wmGroupSummary')&&el!==card);
+  return unifiedCommitArrangement(column,source,siblings.length?unifiedCalendarKey(siblings.at(-1)):'',false,period);
+}
+function openUnifiedArrangeDialog(card,column){
+  const old=document.querySelector('#unifiedArrangeDlg');if(old){old.close();old.remove();}
+  const dlg=document.createElement('dialog');
+  dlg.id='unifiedArrangeDlg';dlg.className='smallDlg unifiedArrangeDialog';
+  const period=card.parentElement.dataset.unifiedPeriod||'';
+  const siblings=[...card.parentElement.children].filter(el=>el.matches('.item,.wmGroupSummary'));
+  const index=siblings.indexOf(card),key=unifiedCalendarKey(card);
+  dlg.innerHTML=`<div class="unifiedArrangeHead"><b>일정 배치</b><button type="button" data-arrange-close aria-label="닫기">×</button></div><div class="unifiedArrangeActions"><button type="button" data-arrange="up" ${index<=0?'disabled':''}>↑ 위로</button><button type="button" data-arrange="down" ${index<0||index===siblings.length-1?'disabled':''}>↓ 아래로</button></div>${period?`<div class="unifiedArrangePeriods">${UNIFIED_PERIODS.map(([id,label])=>`<button type="button" data-arrange-period="${id}" ${id===period?'disabled':''}>${esc(label)}</button>`).join('')}</div>`:''}`;
+  document.body.append(dlg);
+  dlg.addEventListener('close',()=>dlg.remove(),{once:true});
+  dlg.querySelector('[data-arrange-close]').onclick=()=>dlg.close();
+  dlg.querySelectorAll('[data-arrange]').forEach(btn=>btn.onclick=()=>{
+    const up=btn.dataset.arrange==='up',target=siblings[index+(up?-1:1)];dlg.close();
+    if(target)unifiedCommitArrangement(column,key,unifiedCalendarKey(target),up,period);
+  });
+  dlg.querySelectorAll('[data-arrange-period]').forEach(btn=>btn.onclick=()=>{
+    dlg.close();unifiedMoveToPeriod(column,card,btn.dataset.arrangePeriod);
+  });
+  dlg.showModal();
+}
+function finishUnifiedCalendar(main){
+  if(!main?.classList.contains('unifiedCalendarView'))return;
+  const split=!!state.settings.unifiedCalendarSplit;
+  const columns=[...main.querySelectorAll('.unifiedDayColumn')];
+  for(const column of columns){
+    const date=column.dataset.unifiedDate,layout=unifiedCalendarDay(date);
+    const original=column.querySelector('.unifiedDayList');
+    const sorted=unifiedCalendarSorted([...original.children].filter(el=>el.matches('.item,.wmGroupSummary')),layout);
+    if(!split)sorted.forEach(card=>original.appendChild(card));
+    else{
+      original.remove();
+      UNIFIED_PERIODS.forEach(([id,label],i)=>{
+        const zone=document.createElement('div');
+        zone.className='unifiedDayList unifiedPeriod';
+        zone.dataset.dropdate=date;zone.dataset.unifiedPeriod=id;
+        zone.style.setProperty('--unified-row',String(i+2));
+        zone.innerHTML=`<div class="unifiedPeriodHead ${id}">${esc(label)}</div>`;
+        for(const card of sorted)if(unifiedCalendarPeriod(card,date,layout)===id)zone.appendChild(card);
+        column.appendChild(zone);
+      });
+    }
+  }
+  bindItems(); // Original edit, complete, checklist and date-drop handlers.
+  for(const column of columns){
+    const date=column.dataset.unifiedDate;
+    const cards=unifiedCalendarCards(column);
+    for(const card of cards){
+      const key=unifiedCalendarKey(card);
+      const originalStart=card.draggable?card.ondragstart:null,originalEnd=card.ondragend;
+      const originalOver=card.ondragover,originalDrop=card.ondrop,originalLeave=card.ondragleave;
+      // Purchase dues, deadlines and work summaries can be arranged inside
+      // the date without unlocking their original cross-date restrictions.
+      card.draggable=true;
+      card.ondragstart=e=>{
+        if(e.target.closest('.unifiedArrangeBtn')){e.preventDefault();return;}
+        if(originalStart)originalStart.call(card,e);
+        else{
+          activeDrag={type:'unifiedOrder',day:date,unifiedKey:key};
+          card.classList.add('dragging');document.body.classList.add('calendarEventDragging');
+          e.dataTransfer.effectAllowed='move';
+          e.dataTransfer.setData('text/plain','calendar-unified-order');
+        }
+        if(activeDrag)activeDrag.unifiedKey=key;
+      };
+      card.ondragend=e=>{
+        if(originalEnd)originalEnd.call(card,e);
+        activeDrag=null;card.classList.remove('dragging');document.body.classList.remove('calendarEventDragging');
+        main.querySelectorAll('.dropReady,.orderDropBefore,.orderDropAfter').forEach(el=>el.classList.remove('dropReady','orderDropBefore','orderDropAfter'));
+      };
+      const isOwnDate=payload=>payload?.unifiedKey&&payload.day===date;
+      card.ondragover=e=>{
+        const payload=activeDrag||readDragPayload(e.dataTransfer);
+        if(!isOwnDate(payload)){if(originalOver)originalOver.call(card,e);return;}
+        e.preventDefault();e.stopPropagation();
+        if(payload.unifiedKey===key){e.dataTransfer.dropEffect='none';return;}
+        e.dataTransfer.dropEffect='move';
+        const rect=card.getBoundingClientRect(),before=e.clientY<rect.top+rect.height/2;
+        card.classList.toggle('orderDropBefore',before);card.classList.toggle('orderDropAfter',!before);
+      };
+      card.ondragleave=e=>{
+        if(originalLeave)originalLeave.call(card,e);
+        card.classList.remove('orderDropBefore','orderDropAfter');
+      };
+      card.ondrop=e=>{
+        const payload=activeDrag||readDragPayload(e.dataTransfer);
+        if(!isOwnDate(payload)){if(originalDrop)originalDrop.call(card,e);return;}
+        e.preventDefault();e.stopPropagation();
+        const rect=card.getBoundingClientRect(),before=e.clientY<rect.top+rect.height/2;
+        card.classList.remove('orderDropBefore','orderDropAfter');
+        activeDrag=null;document.body.classList.remove('calendarEventDragging');
+        unifiedCommitArrangement(column,payload.unifiedKey,key,before,card.parentElement.dataset.unifiedPeriod||'');
+      };
+      const arrange=document.createElement('button');arrange.type='button';arrange.className='unifiedArrangeBtn';
+      arrange.textContent='⋮';arrange.title='순서 및 시간 구역 배치';arrange.setAttribute('aria-label',arrange.title);
+      arrange.onclick=e=>{e.preventDefault();e.stopPropagation();openUnifiedArrangeDialog(card,column);};
+      (card.querySelector('.itemRow')||card).appendChild(arrange);
+    }
+    for(const zone of column.querySelectorAll('.unifiedDayList')){
+      const originalDrop=zone.ondrop,originalOver=zone.ondragover;
+      zone.ondragover=e=>{
+        const p=activeDrag||readDragPayload(e.dataTransfer);
+        if(p?.unifiedKey&&p.day===date){e.preventDefault();e.stopPropagation();e.dataTransfer.dropEffect='move';zone.classList.add('dropReady');return;}
+        if(p?.type==='unifiedOrder'){e.dataTransfer.dropEffect='none';return;}
+        if(originalOver)originalOver.call(zone,e);
+      };
+      zone.ondrop=e=>{
+        const p=activeDrag||readDragPayload(e.dataTransfer);
+        if(p?.unifiedKey&&p.day===date){
+          e.preventDefault();e.stopPropagation();zone.classList.remove('dropReady');activeDrag=null;document.body.classList.remove('calendarEventDragging');
+          const period=zone.dataset.unifiedPeriod||'';
+          const cards=[...zone.children].filter(el=>el.matches('.item,.wmGroupSummary')&&unifiedCalendarKey(el)!==p.unifiedKey);
+          unifiedCommitArrangement(column,p.unifiedKey,cards.length?unifiedCalendarKey(cards.at(-1)):'',false,period);return;
+        }
+        if(p?.type==='unifiedOrder'){e.preventDefault();e.stopPropagation();zone.classList.remove('dropReady');return;}
+        if(originalDrop)originalDrop.call(zone,e);
+      };
+      zone.ondblclick=e=>{if(isBlankSectionDoubleClickTarget(e.target)&&!e.target.closest('.wmGroupSummary'))openEvent(date);};
+    }
+  }
+  if(columns.length===7)bindWeekdayWidthResizers();
+}
+
 function renderWeek(){
   if(!isMobileSchedule() && state.settings?.weekViewMode==='compact'){ renderMultiWeek(1); return; }
   const s=startWeek(cursor), days=[0,1,2,3,4,5,6].map(i=>add(s,i)), map=buildOccurrenceMap(ds(s),ds(days[6]),{calendarIds:focusedCalendarIds()});
@@ -5506,7 +5782,9 @@ function compactDailyEventsInCalendar(){
         sum.dataset.dailySummary=date;sum.dataset.workGroup=kind;
         sum.innerHTML=`<button type="button" class="wmGroupNameBtn" data-wm-summary-open="${esc(date)}" title="${esc(name)} 업무 화면으로 이동"><i class="wmGroupMark" aria-hidden="true">${complete?'✓':'○'}</i><span>${esc(name)}</span></button><button type="button" class="wmGroupCountBtn" data-wm-summary-list="${esc(date)}" title="${esc(name)} 상세 목록">${esc(label)}</button>`;
         let host=null;
-        if(root.classList.contains('mobileScheduleView')){
+        if(root.classList.contains('unifiedCalendarView')){
+          host=root.querySelector(`.unifiedDayList[data-dropdate="${date}"]`);
+        }else if(root.classList.contains('mobileScheduleView')){
           host=root.querySelector(`[data-mobile-section="cal:${adorableRoot()?.id}"] .mobileAgendaBody`);
         }else{
           const rootId=adorableRoot()?.id;
@@ -6314,9 +6592,9 @@ function render(forceStartup=false){
   const weekBtn=$('.primaryViewButtons [data-view="week"]');
   if(weekBtn){
     const compact=state.settings?.weekViewMode==='compact';
-    weekBtn.title=view==='week' ? `주 보기 · 다시 누르면 ${compact?'상세 구역형':'간결 달력형'}으로 전환` : `주 보기 (${compact?'간결 달력형':'상세 구역형'})`;
+    weekBtn.title=isUnifiedCalendarView()?'주 보기 · 통합':view==='week' ? `주 보기 · 다시 누르면 ${compact?'상세 구역형':'간결 달력형'}으로 전환` : `주 보기 (${compact?'간결 달력형':'상세 구역형'})`;
     weekBtn.setAttribute('aria-label',weekBtn.title);
-    weekBtn.classList.toggle('weekCompactActive',view==='week'&&compact);
+    weekBtn.classList.toggle('weekCompactActive',view==='week'&&compact&&!isUnifiedCalendarView());
   }
   const viewSwitch=$('#diaryMainShortcut');
   if(viewSwitch){
@@ -6327,8 +6605,11 @@ function render(forceStartup=false){
     viewSwitch.setAttribute('aria-label',inDiary?'일정으로':'다이어리로');
     viewSwitch.innerHTML=inDiary?'<span class="calendarSwitchGlyph" aria-hidden="true">📅</span>':diaryIconHtml(true);
   }
-  ({week:renderWeek,'2week':()=>renderMultiWeek(2),'3week':()=>renderMultiWeek(3),'4week':()=>renderMultiWeek(4),month:renderMonth,day:renderDay,list:renderList,diary:renderDiaryMain}[view]||renderWeek)();
+  updateUnifiedCalendarControls();
+  if(isUnifiedCalendarView())renderUnifiedCalendar();
+  else ({week:renderWeek,'2week':()=>renderMultiWeek(2),'3week':()=>renderMultiWeek(3),'4week':()=>renderMultiWeek(4),month:renderMonth,day:renderDay,list:renderList,diary:renderDiaryMain}[view]||renderWeek)();
   compactDailyEventsInCalendar();
+  if(isUnifiedCalendarView())finishUnifiedCalendar(main);
   refreshMobileCalendarTags(main);
   timetableFeature.injectIcons();
   if(workGroupPopupState)refreshWorkGroupPopup();
@@ -8187,7 +8468,7 @@ function toggleCurrentViewMenu(force,anchor=null){
 }
 function activateViewButton(next){
   setCurrentViewMenu(false);
-  if(next==='week' && view==='week' && !isMobileSchedule()){
+  if(next==='week' && view==='week' && !isMobileSchedule() && !isUnifiedCalendarView()){
     state.settings.weekViewMode=state.settings.weekViewMode==='compact'?'detailed':'compact';
     lastScheduleView='week';
     save();
@@ -8196,6 +8477,10 @@ function activateViewButton(next){
   view=next; if(view!=='diary') lastScheduleView=view; render();
 }
 function autoFitFromViewButton(next){
+  if(isUnifiedCalendarView()){
+    if(next==='day'||next==='week'){view=next;lastScheduleView=next;render();}
+    return;
+  }
   if(isMobileSchedule()) return;
   if(next==='week'){
     if(view!=='week' || state.settings.weekViewMode==='compact'){
@@ -8516,7 +8801,7 @@ function downloadBackup(){
   const now=new Date();
   const payload={
     type:'my-calendar-backup',
-    appVersion:'2.183',
+    appVersion:'2.184',
     exportedAt:now.toISOString(),
     accountEmail:currentUser.email||'',
     state

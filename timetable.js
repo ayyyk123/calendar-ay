@@ -500,6 +500,7 @@ export function createTimetableFeature({getState,save,buildOccurrenceMap,getCurs
       b.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){click(e);}});
       container.appendChild(b);
     };
+    main.querySelectorAll('.unifiedDateHead[data-unified-head-date]').forEach(el=>insert(el.querySelector('.unifiedDateLine')||el,el.dataset.unifiedHeadDate));
     main.querySelectorAll('.scheduleDateHead[data-dropdate]').forEach(el=>insert(el.querySelector('.dateHeadRight')||el,el.dataset.dropdate));
     main.querySelectorAll('.cell[data-dropdate]').forEach(el=>insert(el.querySelector('.monthHeadRight')||el,el.dataset.dropdate));
     main.querySelectorAll('.multiCompactCell[data-dropdate]').forEach(el=>insert(el.querySelector('.multiCompactDate')||el,el.dataset.dropdate));

@@ -5244,3 +5244,93 @@ body.todayWorkPopup .wmCompactToolbar .wmCompactCount{margin-left:auto;font-size
   body.todayWorkPopup .wmPanel .wmDayCard .wmTask .wmSkipAction{width:20px!important;min-width:20px!important;height:20px!important;min-height:20px!important;flex-basis:20px!important}
   body.todayWorkPopup .wmDayScroll{padding:3px 4px!important}
 }
+
+/* v2.184: the calendar's unified day/week view has independent placement. */
+body:not(.todayWorkPopup)>header.calendarHeader .unifiedCalendarControl{
+  display:inline-flex!important;align-items:center;justify-content:center;flex:0 0 29px;
+  box-sizing:border-box;width:29px;min-width:29px;max-width:29px;height:var(--toolbar-control-h,30px)!important;
+  padding:0!important;margin:0!important;border:1px solid #c9c9c9;border-radius:2px;background:#fff;color:#4f5660;
+}
+body:not(.todayWorkPopup)>header.calendarHeader .unifiedCalendarControl[hidden]{display:none!important}
+body:not(.todayWorkPopup)>header.calendarHeader .unifiedCalendarControl.active{background:#efedff;color:#6556d9;border-color:#bfb7f1}
+body:not(.todayWorkPopup)>header.calendarHeader .unifiedCalendarControl svg{display:block;flex:none}
+#main.unifiedCalendarView{display:block;padding:0!important;width:100%;max-width:none!important;background:#fff}
+.unifiedCalendarGrid{
+  display:grid;grid-template-columns:repeat(var(--unified-count,1),minmax(0,1fr));
+  gap:0;align-items:stretch;min-width:0;isolation:isolate
+}
+.unifiedWeekView .unifiedCalendarGrid{grid-template-columns:var(--weekday-cols,repeat(7,minmax(0,1fr)))}
+.unifiedDayColumn{display:contents}
+.unifiedDateHead{
+  grid-column:var(--unified-col);grid-row:1;position:sticky;top:0;z-index:9;
+  display:flex;flex-direction:column;justify-content:center;gap:2px;min-width:0;
+  padding:5px 4px;border:1px solid #e5e7ec;border-left:0;background:#f9fafc;color:#303641
+}
+.unifiedDateHead.today{background:#f0efff}
+.unifiedDateHead.saturday .unifiedDateLine>b{color:#3260ad}
+.unifiedDateHead.sunday .unifiedDateLine>b,.unifiedDateHead.holiday .unifiedDateLine>b{color:#c54c4c}
+.unifiedDateLine{display:flex;align-items:center;gap:3px;min-width:0}
+.unifiedDateLine>b{font-size:12px;font-weight:500;white-space:nowrap;flex:1;overflow:hidden;text-overflow:ellipsis}
+.unifiedDateLine>b small{font-size:10px;font-weight:400}
+.unifiedDateLine .diaryBtn,.unifiedAddEvent{flex:0 0 19px;min-width:19px!important;width:19px!important;height:20px!important;padding:0!important;margin:0!important;border-radius:2px!important;display:inline-flex;align-items:center;justify-content:center}
+.unifiedDateLoad{font-size:9px;color:#717781;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.unifiedDateLoad .over{color:#ba3d3d}
+.unifiedDateHead .holidayName{font-size:9px;line-height:1.2}
+.unifiedDateHead .weekdayWidthHandle{position:absolute;right:0;top:0;bottom:0;width:5px;cursor:col-resize;z-index:10}
+.unifiedDayList{
+  grid-column:var(--unified-col);grid-row:var(--unified-row,2);min-width:0;min-height:88px;
+  padding:4px;display:flex;flex-direction:column;align-items:stretch;gap:3px;
+  border-right:1px solid #e1e4e9;border-bottom:1px solid #e1e4e9;background:#fff;
+}
+.unifiedDayList.unifiedPeriod{min-height:78px;padding-top:3px}
+.unifiedPeriodHead{
+  color:#6a707a;background:#f4f5f7;border-radius:3px;line-height:18px;font-size:10px;
+  font-weight:500;padding:0 5px;user-select:none;margin-bottom:1px;white-space:nowrap
+}
+.unifiedPeriodHead.morning{background:#fff5db;color:#8c723e}
+.unifiedPeriodHead.afternoon{background:#edf5e8;color:#52754f}
+.unifiedPeriodHead.evening{background:#eeeefa;color:#6c648f}
+.unifiedDayList.dropReady{background:#f2f0ff!important;outline:1px solid #a399e4;outline-offset:-1px}
+#main.unifiedCalendarView .item{
+  position:relative;min-width:0;width:100%;height:auto!important;min-height:23px!important;
+  margin:0!important;padding:3px 3px!important;border-left-width:3px!important;box-sizing:border-box;
+}
+#main.unifiedCalendarView .itemRow{min-height:17px!important;height:auto!important;gap:2px!important;align-items:center}
+#main.unifiedCalendarView .itemTitle{font-size:11px!important;font-weight:400!important;line-height:1.35!important;min-width:0;white-space:normal;overflow-wrap:anywhere}
+#main.unifiedCalendarView .dragHandle{display:none!important}
+#main.unifiedCalendarView .wmGroupSummary{min-width:0;max-width:100%;margin:0!important}
+#main.unifiedCalendarView .unifiedArrangeBtn{
+  display:inline-flex;align-items:center;justify-content:center;flex:0 0 15px;
+  position:static;width:15px!important;min-width:15px!important;height:17px!important;min-height:17px!important;
+  padding:0!important;margin:0!important;border:0!important;border-radius:2px!important;
+  background:transparent!important;color:#5e636c!important;font-size:15px!important;line-height:1!important;cursor:pointer;opacity:.75;
+}
+#main.unifiedCalendarView .unifiedArrangeBtn:hover,#main.unifiedCalendarView .unifiedArrangeBtn:focus-visible{opacity:1;background:#0001!important}
+#main.unifiedCalendarView .orderDropBefore{box-shadow:0 -2px 0 #6758e9!important}
+#main.unifiedCalendarView .orderDropAfter{box-shadow:0 2px 0 #6758e9!important}
+.unifiedSingleView .unifiedCalendarGrid{max-width:900px;margin:0 auto}
+.unifiedSingleView .unifiedDayList{padding:5px 8px;gap:4px}
+.unifiedSingleView .unifiedDateHead{padding:6px 8px}
+#main.unifiedSingleView .itemTitle{font-size:12px!important}
+#main.unifiedSingleView .item{min-height:29px!important;padding:4px 6px!important}
+.unifiedArrangeDialog{width:min(310px,92vw);padding:13px}
+.unifiedArrangeHead{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+.unifiedArrangeActions,.unifiedArrangePeriods{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.unifiedArrangePeriods{margin-top:9px}
+.unifiedArrangeDialog button{min-height:32px}
+.unifiedArrangeDialog button:disabled{opacity:.4;cursor:default}
+@media(max-width:760px){
+  body:not(.todayWorkPopup)>header.calendarHeader .unifiedCalendarControl{width:27px;min-width:27px;max-width:27px;flex-basis:27px}
+  #main.unifiedCalendarView .mobileWeekStripWrap{position:relative;top:auto;z-index:10;background:#fff}
+  #main.unifiedCalendarView .itemTitle{font-size:12px!important}
+  #main.unifiedCalendarView .unifiedArrangeBtn{width:24px!important;min-width:24px!important;flex-basis:24px;height:24px!important}
+}
+@media(max-width:350px){
+  body:not(.todayWorkPopup)>header.calendarHeader .primaryViewBtn{width:25px!important;min-width:25px!important;max-width:25px!important;flex-basis:25px!important}
+  .calendarHeader .calendarViewRow{gap:3px!important}
+}
+
+.unifiedDateLine .ttDateClock{flex:0 0 19px!important;width:19px!important;min-width:19px!important;height:20px!important;min-height:20px!important;padding:0!important;margin:0!important;font-size:11px!important}
+/* Keep the date legible even when the weekly columns are narrow. */
+.unifiedDateLine{flex-wrap:wrap}
+.unifiedDateLine>b{flex:1 0 auto;min-width:max-content}
