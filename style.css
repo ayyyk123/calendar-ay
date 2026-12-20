@@ -5334,3 +5334,11 @@ body:not(.todayWorkPopup)>header.calendarHeader .unifiedCalendarControl svg{disp
 /* Keep the date legible even when the weekly columns are narrow. */
 .unifiedDateLine{flex-wrap:wrap}
 .unifiedDateLine>b{flex:1 0 auto;min-width:max-content}
+
+/* v2.186: keep independent payment counts legible in narrow day columns. */
+.scheduleLaneCell .wmGroup-payment,.scheduleLaneCell .wmGroup-goldenpig-payment,
+.month .wmGroup-payment,.month .wmGroup-goldenpig-payment,
+.multiCompactView .wmGroup-payment,.multiCompactView .wmGroup-goldenpig-payment{gap:1px!important;padding-inline:1px!important}
+.scheduleLaneCell .wmGroup-payment .wmGroupCountBtn,.scheduleLaneCell .wmGroup-goldenpig-payment .wmGroupCountBtn,
+.month .wmGroup-payment .wmGroupCountBtn,.month .wmGroup-goldenpig-payment .wmGroupCountBtn,
+.multiCompactView .wmGroup-payment .wmGroupCountBtn,.multiCompactView .wmGroup-goldenpig-payment .wmGroupCountBtn{font-size:9px!important;letter-spacing:-.2px!important;padding-inline:1px!important}

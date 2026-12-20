@@ -1,6 +1,6 @@
-import { initPrivacyLock } from './privacy-lock.js?v=2.185';
-import { createTimetableFeature, defaultTimetable, normalizeTimetable } from './timetable.js?v=2.185';
-import { createEventPhotoManager, normalizeEventPhotos } from './event-photos.js?v=2.185';
+import { initPrivacyLock } from './privacy-lock.js?v=2.186';
+import { createTimetableFeature, defaultTimetable, normalizeTimetable } from './timetable.js?v=2.186';
+import { createEventPhotoManager, normalizeEventPhotos } from './event-photos.js?v=2.186';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
 import {
   getAuth, setPersistence, browserLocalPersistence, onAuthStateChanged,
@@ -95,7 +95,7 @@ function normalizeHeaderGoalColors(raw,goalCount){
 }
 
 const defaultState = () => ({
-  version: '2.185',
+  version: '2.186',
   calendars: [
     {id:'work',name:'아도라블',color:'#bfe8c9',order:1,period:'오전',capacity:5,capacityUnknown:false,capacityByDay:Object.fromEntries([0,1,2,3,4,5,6].map(d=>[d,{hours:d===0||d===6?0:5,unknown:false}])),parentId:''},
     {id:'personal',name:'개인업무',color:'#d9d9d9',order:2,period:'오후',capacity:3,capacityUnknown:false,capacityByDay:Object.fromEntries([0,1,2,3,4,5,6].map(d=>[d,{hours:d===0||d===6?0:3,unknown:false}])),parentId:''},
@@ -453,7 +453,7 @@ function normalizeState(raw){
     }
   });
   return {
-    version: '2.185',
+    version: '2.186',
     calendars,
     timetable: normalizeTimetable(s.timetable),
     trash: Array.isArray(s.trash) ? s.trash.filter(x=>x && x.id && x.type && x.title && x.deletedAt).slice(0,50).map(x=>({...x})) : [],
@@ -5627,6 +5627,32 @@ function workMemoStats(rows,moved=0){
   return {done,total:active.length,skipped,complete:active.length>0&&done===active.length,
     label:`${base}${skipped?` · 안 함 ${skipped}`:''}`};
 }
+// Payment delivery and actual payment are independent occurrence states.
+function paymentSummaryStats(rows,moved=0){
+  const stats=workMemoStats(rows,moved);
+  const stages=rows.some(row=>row.e&&isTwoStagePayment(row.e));
+  if(!stages)return {...stats,description:stats.label};
+  const delivered=rows.filter(row=>!row.skipped&&row.e&&isTwoStagePayment(row.e)&&isPaymentDelivered(row.e,row.e._occurrenceStart||row.e.date)).length;
+  const base=moved?`${stats.total+moved}-${moved}=${stats.total}`:String(stats.total);
+  return {...stats,delivered,label:`${base}·전${delivered}·납${stats.done}${stats.skipped?` · 안 함 ${stats.skipped}`:''}`,
+    description:`${moved?`최초 ${stats.total+moved}건 · 이월 ${moved}건 · `:''}당일 ${stats.total}건 · 전달완료 ${delivered}건 · 납부완료 ${stats.done}건${stats.skipped?` · 안 함 ${stats.skipped}건`:''}`};
+}
+function calendarGroupSummaryStats(kind,rows,moved=0){
+  return kind==='payment'||kind==='goldenpig-payment'?paymentSummaryStats(rows,moved):workMemoStats(rows,moved);
+}
+// Read Golden Pig's actual calendar occurrences, never the Adorable work board.
+function goldenPigPaymentRows(date,rootId){
+  if(!workMemoDateValid(date)||!isGoldenPigCalendar(rootId))return [];
+  const es=buildOccurrenceMap(date,date,{calendarIds:focusedCalendarIds(),includePreparations:false,includePurchases:false,includeCommon:false})[date]||[];
+  const seen=new Set();
+  return es.filter(e=>e.kind==='payment'&&!isPreparationManagedItem(e)&&topAncestor(e.calId)?.id===rootId)
+    .flatMap(e=>{
+      const key=workMemoRef(e);
+      if(seen.has(key))return [];
+      seen.add(key);
+      return [{key,kind:'goldenpig-payment',e,title:e.title,done:isDone(e),skipped:isSkipped(e),originDate:e.memoOriginalDate||'',sourceDate:date}];
+    });
+}
 function workMemoToggleSkip(key,date){
   const row=workMemoTasks(date).find(x=>x.key===key);
   if(!row?.e || !canSkipEvent(row.e))return;
@@ -5645,31 +5671,38 @@ function positionWorkGroupPopup(anchor){
   pop.style.width=width+'px';pop.style.left=left+'px';
   pop.style.top=Math.max(8,Math.min(window.innerHeight-pop.offsetHeight-8,r.bottom+6))+'px';
 }
+function workGroupPopupRows(info){
+  const {date,kind,paymentRootId}=info;
+  if(kind==='goldenpig-payment')return goldenPigPaymentRows(date,paymentRootId);
+  const focus=focusedCalendarIds();
+  return workMemoTasks(date).filter(x=>x.kind===kind&&!isMorningWork(x.e)&&
+    (kind!=='payment'||!x.e||(!isCalendarHidden(x.e.calId)&&(!focus||focus.has(x.e.calId)))));
+}
 function refreshWorkGroupPopup(){
   const info=workGroupPopupState,pop=$('#wmGroupPopup');if(!info||!pop)return;
-  const {date,kind}=info;
-  const anchor=[...document.querySelectorAll('#main [data-daily-summary]')].find(x=>x.dataset.dailySummary===date && x.dataset.workGroup===kind);
+  const {date,kind,paymentRootId}=info;
+  const gp=kind==='goldenpig-payment';
+  const anchor=[...document.querySelectorAll('#main [data-daily-summary]')].find(x=>x.dataset.dailySummary===date && x.dataset.workGroup===kind && (!gp||x.dataset.paymentRoot===paymentRootId));
   if(!anchor){closeWorkGroupPopup();return;}
-  const label=WM_GROUPS.find(x=>x[0]===kind)?.[1]||'업무';
-  const focus=focusedCalendarIds();
-  const rows=workMemoTasks(date).filter(x=>x.kind===kind&&!isMorningWork(x.e)&&
-    (kind!=='payment'||!x.e||(!isCalendarHidden(x.e.calId)&&(!focus||focus.has(x.e.calId)))));
-  const moved=workMemoActiveMovedOut(date).filter(x=>(x.group||(x.daily?'daily':'extra'))===kind).length;
+  const label=gp?`${cal(paymentRootId).name} 납부`:(WM_GROUPS.find(x=>x[0]===kind)?.[1]||'업무');
+  const rows=workGroupPopupRows(info);
+  const moved=gp?0:workMemoActiveMovedOut(date).filter(x=>(x.group||(x.daily?'daily':'extra'))===kind).length;
+  const stats=calendarGroupSummaryStats(kind,rows,moved);
   const currentScroll=pop.querySelector('.wmGroupPopupList')?.scrollTop||0;
-  const popupFoldKey=`popup|${date}|${kind}`;
-  pop.innerHTML=`<div class="wmGroupPopupHeader"><strong>${esc(workMemoShortDate(date))} ${esc(label)} <small>${esc(workMemoStats(rows,moved).label)}</small></strong><button type="button" data-wm-popup-close aria-label="목록 닫기">✕</button></div><details class="wmGroupPopupDetails" data-wm-fold-key="${esc(popupFoldKey)}"${wmFoldOpen(popupFoldKey)}><summary class="wmGroupPopupFold">${esc(label)} 목록 <b>${rows.length}건</b></summary><p class="wmGroupPopupHelp">미완료 업무를 잡아 달력의 다른 날짜로 드래그하세요. 휴대폰은 날짜를 선택해 이동할 수 있어요.</p><div class="wmGroupPopupList">${rows.length?rows.map(row=>{
+  const popupFoldKey=`popup|${date}|${kind}${gp?'|'+paymentRootId:''}`;
+  pop.innerHTML=`<div class="wmGroupPopupHeader"><strong>${esc(workMemoShortDate(date))} ${esc(label)} <small title="${esc(stats.description||stats.label)}">${esc(stats.label)}</small></strong><button type="button" data-wm-popup-close aria-label="목록 닫기">✕</button></div><details class="wmGroupPopupDetails" data-wm-fold-key="${esc(popupFoldKey)}"${wmFoldOpen(popupFoldKey)}><summary class="wmGroupPopupFold">${esc(label)} 목록 <b>${rows.length}건</b></summary><p class="wmGroupPopupHelp">미완료 업무를 잡아 달력의 다른 날짜로 드래그하세요. 휴대폰은 날짜를 선택해 이동할 수 있어요.</p><div class="wmGroupPopupList">${rows.length?rows.map(row=>{
     const moveable=!row.done && !row.skipped && (!!row.e || !!row.custom);
     const origin=row.originDate&&row.originDate!==date?` <small>(${esc(workMemoShortDate(row.originDate))})</small>`:'';
     const twoStage=!!row.e&&isTwoStagePayment(row.e), delivered=twoStage&&isPaymentDelivered(row.e,row.e._occurrenceStart||row.e.date);
-    return `<div class="wmPopupTask ${row.done?'completed':''} ${twoStage?'paymentTwoStage':''} ${delivered?'paymentDelivered':''} ${row.skipped?'skipped':''}" ${twoStage?`style="--payment-calendar-color:${esc(cal(row.e.calId).color)}"`:""} data-wm-popup-key="${esc(row.key)}" ${moveable?'draggable="true"':''}><div class="wmPopupTaskMain">${twoStage?paymentStageHtml(row.e,row.e._occurrenceStart||row.e.date,'popup'):`<input type="checkbox" data-wm-popup-check="${esc(row.key)}" ${row.done?'checked':''} ${(row.e?.kind==='anniversary'||row.skipped)?'disabled':''}>`}<span title="${moveable?'드래그해서 날짜 이동':''}">${moveable?'<span class="wmDragGrip">⠿</span> ':''}${workMemoStarMarkup(row)}${paymentDeliveryMarkHtml(delivered)}${esc(row.title)}${origin}${carryoverBadgeHtml(row.e)}${manualMergeWorkBadgeHtml(row.e)}</span></div>${workMemoSubtasksMarkup(row)}<div class="wmPopupTaskActions">${row.skipped?'<span class="wmSkippedMark">안 함</span>':''}${row.e&&canSkipEvent(row.e)?`<button type="button" class="wmSkipAction ${row.skipped?'active':''}" data-wm-popup-skip aria-label="${row.skipped?'미완료로 되돌리기':'안 함으로 기록'}" title="${row.skipped?'미완료로 되돌리기':'안 함으로 기록 · 삭제되지 않음'}">${row.skipped?'↶':'×'}</button>`:''}<button type="button" data-wm-popup-edit>✎ 수정·삭제</button>${moveable?`<input type="date" aria-label="이동할 날짜" value="${date}"><button type="button" data-wm-popup-move>이동</button>`:''}</div></div>`;
+    return `<div class="wmPopupTask ${row.done?'completed':''} ${twoStage?'paymentTwoStage':''} ${delivered?'paymentDelivered':''} ${row.skipped?'skipped':''}" ${twoStage?`style="--payment-calendar-color:${esc(cal(row.e.calId).color)}"`:""} data-wm-popup-key="${esc(row.key)}" ${moveable?'draggable="true"':''}><div class="wmPopupTaskMain">${twoStage?paymentStageHtml(row.e,row.e._occurrenceStart||row.e.date,'popup'):`<input type="checkbox" data-wm-popup-check="${esc(row.key)}" ${row.done?'checked':''} ${(row.e?.kind==='anniversary'||row.skipped)?'disabled':''}>`}<span title="${moveable?'드래그해서 날짜 이동':''}">${moveable?'<span class="wmDragGrip">⠿</span> ':''}${workMemoStarMarkup(row)}${paymentDeliveryMarkHtml(delivered)}${esc(row.title)}${row.e?.kind==='payment'&&Number(row.e.paymentAmount)>0?` <small>₩${Number(row.e.paymentAmount).toLocaleString('ko-KR')}</small>`:''}${origin}${carryoverBadgeHtml(row.e)}${manualMergeWorkBadgeHtml(row.e)}</span></div>${workMemoSubtasksMarkup(row)}<div class="wmPopupTaskActions">${row.skipped?'<span class="wmSkippedMark">안 함</span>':''}${row.e&&canSkipEvent(row.e)?`<button type="button" class="wmSkipAction ${row.skipped?'active':''}" data-wm-popup-skip aria-label="${row.skipped?'미완료로 되돌리기':'안 함으로 기록'}" title="${row.skipped?'미완료로 되돌리기':'안 함으로 기록 · 삭제되지 않음'}">${row.skipped?'↶':'×'}</button>`:''}<button type="button" data-wm-popup-edit>✎ 수정·삭제</button>${moveable?`<input type="date" aria-label="이동할 날짜" value="${date}"><button type="button" data-wm-popup-move>이동</button>`:''}</div></div>`;
   }).join(''):'<div class="wmGroupPopupEmpty">해당 날짜의 업무가 없습니다.</div>'}</div></details>`;
   pop.classList.remove('hidden');
   const list=pop.querySelector('.wmGroupPopupList');if(list)list.scrollTop=currentScroll;
   positionWorkGroupPopup(anchor);
 }
-function openWorkGroupPopup(date,kind){
-  if(workGroupPopupState?.date===date&&workGroupPopupState?.kind===kind){closeWorkGroupPopup();return;}
-  workGroupPopupState={date,kind};refreshWorkGroupPopup();
+function openWorkGroupPopup(date,kind,paymentRootId=''){
+  if(workGroupPopupState?.date===date&&workGroupPopupState?.kind===kind&&workGroupPopupState?.paymentRootId===paymentRootId){closeWorkGroupPopup();return;}
+  workGroupPopupState={date,kind,paymentRootId};refreshWorkGroupPopup();
 }
 function initWorkGroupPopup(){
   const pop=$('#wmGroupPopup');if(!pop)return;
@@ -5678,43 +5711,61 @@ function initWorkGroupPopup(){
     const skip=e.target.closest('[data-wm-popup-skip]');
     if(skip){
       const info=workGroupPopupState,item=skip.closest('[data-wm-popup-key]');
-      const row=info&&item?workMemoTasks(info.date).find(x=>x.key===item.dataset.wmPopupKey&&x.kind===info.kind):null;
-      if(row)workMemoToggleSkip(row.key,info.date);
+      const row=info&&item?workGroupPopupRows(info).find(x=>x.key===item.dataset.wmPopupKey):null;
+      if(row){
+        if(info.kind==='goldenpig-payment'&&row.e)toggleSkip(row.e.id,row.e._occurrenceStart||row.e.date);
+        else workMemoToggleSkip(row.key,info.date);
+      }
       return;
     }
     const edit=e.target.closest('[data-wm-popup-edit]');
     if(edit){
       const info=workGroupPopupState,item=edit.closest('[data-wm-popup-key]');
-      const row=info&&item?workMemoTasks(info.date).find(x=>x.key===item.dataset.wmPopupKey&&x.kind===info.kind):null;
+      const row=info&&item?workGroupPopupRows(info).find(x=>x.key===item.dataset.wmPopupKey):null;
       if(row){closeWorkGroupPopup();workMemoEditTask(row,info.date);}
       return;
     }
     const move=e.target.closest('[data-wm-popup-move]');if(!move)return;
     const item=move.closest('[data-wm-popup-key]'),info=workGroupPopupState;
     if(!info||!item)return;
-    const row=workMemoTasks(info.date).find(x=>x.key===item.dataset.wmPopupKey && x.kind===info.kind);
+    const row=workGroupPopupRows(info).find(x=>x.key===item.dataset.wmPopupKey);
     const date=item.querySelector('input[type=date]')?.value;
-    if(row)workMemoMoveRow(row,date);
+    if(row){
+      if(info.kind==='goldenpig-payment'){
+        if(workMemoDateValid(date)&&date!==info.date&&!row.done&&!row.skipped&&row.e)moveEventToDate(row.e.id,date,row.e._occurrenceStart||row.e.date,info.date);
+      }else workMemoMoveRow(row,date);
+    }
   });
   pop.addEventListener('change',e=>{
     if(!workGroupPopupState)return;
     const sub=e.target.closest('[data-wm-subcheck]');
-    if(sub){workMemoToggleSubtask(sub.dataset.wmSubcheck,sub.dataset.wmSubid,workGroupPopupState.date);return;}
+    if(sub){
+      if(workGroupPopupState.kind==='goldenpig-payment'){
+        const row=workGroupPopupRows(workGroupPopupState).find(x=>x.key===sub.dataset.wmSubcheck);
+        if(row?.e&&!row.skipped)toggleSubtask(row.e.id,checklistOccurrenceKey(row.e),sub.dataset.wmSubid);
+      }else workMemoToggleSubtask(sub.dataset.wmSubcheck,sub.dataset.wmSubid,workGroupPopupState.date);
+      return;
+    }
     const stage=e.target.closest('[data-wm-popup-delivery],[data-wm-popup-paid]');
-    if(stage){const row=workMemoTasks(workGroupPopupState.date).find(x=>x.key===stage.dataset.wmPopupDelivery||x.key===stage.dataset.wmPopupPaid);if(row?.e){if(stage.hasAttribute('data-wm-popup-delivery'))togglePaymentDelivered(row.e.id,row.e._occurrenceStart||row.e.date);else toggleDone(row.e.id,row.e._occurrenceStart||row.e.date);refreshWorkGroupPopup();}return;}
+    if(stage){const row=workGroupPopupRows(workGroupPopupState).find(x=>x.key===stage.dataset.wmPopupDelivery||x.key===stage.dataset.wmPopupPaid);if(row?.e){if(stage.hasAttribute('data-wm-popup-delivery'))togglePaymentDelivered(row.e.id,row.e._occurrenceStart||row.e.date);else toggleDone(row.e.id,row.e._occurrenceStart||row.e.date);refreshWorkGroupPopup();}return;}
     const check=e.target.closest('[data-wm-popup-check]');if(!check)return;
-    workMemoToggleTask(check.dataset.wmPopupCheck,workGroupPopupState.date);
+    if(workGroupPopupState.kind==='goldenpig-payment'){
+      const row=workGroupPopupRows(workGroupPopupState).find(x=>x.key===check.dataset.wmPopupCheck);
+      if(row?.e&&!row.skipped)toggleDone(row.e.id,row.e._occurrenceStart||row.e.date);
+    }else workMemoToggleTask(check.dataset.wmPopupCheck,workGroupPopupState.date);
   });
   pop.addEventListener('dragstart',e=>{
     if(e.target.closest('.wmSubtaskList')){e.preventDefault();return;}
     const item=e.target.closest('[data-wm-popup-key][draggable=true]'),info=workGroupPopupState;
     if(!item||!info){e.preventDefault();return;}
-    const row=workMemoTasks(info.date).find(x=>x.key===item.dataset.wmPopupKey&&x.kind===info.kind);
+    const row=workGroupPopupRows(info).find(x=>x.key===item.dataset.wmPopupKey);
     if(!row||row.done||row.skipped){e.preventDefault();return;}
-    activeDrag={type:'memoTask',key:row.key,sourceDate:info.date,kind:info.kind};
+    activeDrag=info.kind==='goldenpig-payment'&&row.e?
+      {type:'event',id:row.e.id,occurrence:row.e._occurrenceStart||row.e.date,day:info.date,calId:row.e.calId,lane:'payment'}:
+      {type:'memoTask',key:row.key,sourceDate:info.date,kind:info.kind};
     e.dataTransfer.effectAllowed='move';
     try{e.dataTransfer.setData('application/x-calendar-event',JSON.stringify(activeDrag));}catch(_e){}
-    e.dataTransfer.setData('text/plain',`calendar-memo:${row.key}`);
+    e.dataTransfer.setData('text/plain',activeDrag.type==='event'?`calendar-event:${activeDrag.id}:${activeDrag.occurrence}:${activeDrag.day}`:`calendar-memo:${row.key}`);
     item.classList.add('dragging');
     document.body.classList.add('calendarEventDragging');
   });
@@ -5732,6 +5783,40 @@ function initWorkGroupPopup(){
 initWorkGroupPopup();
 // 캘린더는 날짜마다 일/주/월/추가업무를 각각 한 줄로 묶어 표시합니다.
 // 선택하지 않은 반복업무와 다른 캘린더의 업무는 원래 모습 그대로 둡니다.
+function compactGoldenPigPayments(root){
+  if(view==='list'||root.classList.contains('unifiedCalendarView'))return;
+  // Do not add these summaries to Adorable's date-based group sorting.
+  const groups=new Map();
+  root.querySelectorAll('.item[data-eid]').forEach(node=>{
+    const e=state.events.find(x=>String(x.id)===node.dataset.eid);
+    const date=node.dataset.renderDate||node.dataset.occurrence;
+    if(e?.kind!=='payment'||!isGoldenPigCalendar(e.calId)||node.dataset.prepDay==='1'||node.dataset.purchaseDue==='1'||isPreparationManagedItem(e)||!workMemoDateValid(date))return;
+    const rootId=topAncestor(e.calId)?.id;
+    const key=JSON.stringify([date,rootId]);
+    if(!groups.has(key))groups.set(key,{date,rootId,nodes:[]});
+    groups.get(key).nodes.push(node);
+  });
+  for(const {date,rootId,nodes} of groups.values()){
+    const rows=goldenPigPaymentRows(date,rootId);
+    if(!rows.length)continue;
+    const stats=paymentSummaryStats(rows);
+    const status=stats.total===0&&stats.skipped>0?'skippedOnly':stats.complete?'completed':'pending';
+    const summary=document.createElement('div');
+    summary.className=`dailySummaryBtn wmGroupSummary wmGroup-goldenpig-payment ${status}`;
+    summary.dataset.dailySummary=date;summary.dataset.workGroup='goldenpig-payment';summary.dataset.paymentRoot=rootId;
+    const title=esc(`골든피그 납부 · ${stats.description} · 상세 목록 열기`);
+    summary.innerHTML=`<button type="button" class="wmGroupNameBtn" data-wm-summary-list="${esc(date)}" title="${title}"><i class="wmGroupMark" aria-hidden="true">${stats.complete?'✓':'○'}</i><span>납부</span></button><button type="button" class="wmGroupCountBtn" data-wm-summary-list="${esc(date)}" title="${title}">${esc(stats.label)}</button>`;
+    const first=nodes[0].closest('.laneOrderedItem, .mobileCalendarEvent')||nodes[0];
+    const host=first.parentElement;
+    if(!host)continue;
+    // In company lanes keep payments above even morning work. In flat cells,
+    // preserve the original company payment position relative to other calendars.
+    const firstCard=host.matches('.scheduleLaneCell,.mobileAgendaBody,.dayCalGroupBody')?
+      [...host.children].find(x=>x.matches('.item,.laneOrderedItem,.mobileCalendarEvent,.wmGroupSummary')):null;
+    host.insertBefore(summary,firstCard||first);
+    for(const node of nodes)(node.closest('.laneOrderedItem, .mobileCalendarEvent')||node).remove();
+  }
+}
 function compactDailyEventsInCalendar(){
   const root=$('#main');if(!root||view==='diary')return;
   const groups=new Map();
@@ -5741,8 +5826,8 @@ function compactDailyEventsInCalendar(){
     const date=node.dataset.renderDate||node.dataset.occurrence;
     if(!workMemoDateValid(date))return;
     // Adorable's actual payment cards join its existing payment summary;
-    // Golden Pig and personal payments remain individual cards. Unified view
-    // keeps independent payment card positions and list view keeps payment details.
+    // Golden Pig is grouped separately below; personal payments remain individual.
+    // Unified/list views keep independent payment cards.
     if(['anniversary','appointment'].includes(e.kind)||e.prepEnabled||node.dataset.prepDay==='1'||node.dataset.purchaseDue==='1')return;
     const occurrence={...e,_renderDate:date,_occurrenceStart:node.dataset.occurrence};
     const kind=workMemoGroup(occurrence);
@@ -5770,7 +5855,7 @@ function compactDailyEventsInCalendar(){
       const rowGroup=x.group||(x.daily?'daily':'extra');
       return rowGroup===kind && ev && isAdorableCalendar(ev.calId) && (!calendarFocusIds.size || focusedCalendarIds()?.has(ev.calId));
     });
-    const statsWithMoved=workMemoStats(visible,moved.length);
+    const statsWithMoved=calendarGroupSummaryStats(kind,visible,moved.length);
     const label=statsWithMoved.label;
     const complete=statsWithMoved.complete;
     // When every task is marked "안 함", dim the group without marking it completed.
@@ -5782,7 +5867,7 @@ function compactDailyEventsInCalendar(){
     const summary=document.createElement('div');
     summary.className=`dailySummaryBtn wmGroupSummary wmGroup-${kind} ${skippedOnly?'skippedOnly':complete?'completed':'pending'}`;
     summary.dataset.dailySummary=date;summary.dataset.workGroup=kind;
-    summary.innerHTML=`<button type="button" class="wmGroupNameBtn" data-wm-summary-open="${esc(date)}" title="${esc(name)} · ${esc(date)} 업무 화면으로 이동"><i class="wmGroupMark" aria-hidden="true">${complete?'✓':'○'}</i><span>${esc(name)}</span></button><button type="button" class="wmGroupCountBtn" data-wm-summary-list="${esc(date)}" title="${esc(name)} ${esc(label)} · 상세 목록 열기">${esc(label)}</button>`;
+    summary.innerHTML=`<button type="button" class="wmGroupNameBtn" data-wm-summary-open="${esc(date)}" title="${esc(name)} · ${esc(date)} 업무 화면으로 이동"><i class="wmGroupMark" aria-hidden="true">${complete?'✓':'○'}</i><span>${esc(name)}</span></button><button type="button" class="wmGroupCountBtn" data-wm-summary-list="${esc(date)}" title="${esc(name)} ${esc(statsWithMoved.description||label)} · 상세 목록 열기">${esc(label)}</button>`;
     const first=rows[0].node;
     const host=first.closest('.laneOrderedItem, .mobileCalendarEvent')||first;
     host.parentElement?.insertBefore(summary,host);
@@ -5814,13 +5899,13 @@ function compactDailyEventsInCalendar(){
         const rows=tasks.filter(row=>row.kind===kind);
         if(!rows.length)continue;
         const moved=workMemoActiveMovedOut(date).filter(x=>(x.group||(x.daily?'daily':'extra'))===kind).length;
-        const stats=workMemoStats(rows,moved),complete=stats.complete;
+        const stats=calendarGroupSummaryStats(kind,rows,moved),complete=stats.complete;
         const skippedOnly=stats.total===0 && stats.skipped>0;
         const label=stats.label;
         const sum=document.createElement('div');
         sum.className=`dailySummaryBtn wmGroupSummary wmGroup-${kind} ${skippedOnly?'skippedOnly':complete?'completed':'pending'}`;
         sum.dataset.dailySummary=date;sum.dataset.workGroup=kind;
-        sum.innerHTML=`<button type="button" class="wmGroupNameBtn" data-wm-summary-open="${esc(date)}" title="${esc(name)} 업무 화면으로 이동"><i class="wmGroupMark" aria-hidden="true">${complete?'✓':'○'}</i><span>${esc(name)}</span></button><button type="button" class="wmGroupCountBtn" data-wm-summary-list="${esc(date)}" title="${esc(name)} 상세 목록">${esc(label)}</button>`;
+        sum.innerHTML=`<button type="button" class="wmGroupNameBtn" data-wm-summary-open="${esc(date)}" title="${esc(name)} 업무 화면으로 이동"><i class="wmGroupMark" aria-hidden="true">${complete?'✓':'○'}</i><span>${esc(name)}</span></button><button type="button" class="wmGroupCountBtn" data-wm-summary-list="${esc(date)}" title="${esc(name)} ${esc(stats.description||label)} · 상세 목록">${esc(label)}</button>`;
         let host=null;
         if(root.classList.contains('unifiedCalendarView')){
           host=root.querySelector(`.unifiedDayList[data-dropdate="${date}"]`);
@@ -5883,13 +5968,14 @@ function compactDailyEventsInCalendar(){
     items.sort((a,b)=>(a.ev.workMorningTime||'').localeCompare(b.ev.workMorningTime||''));
     for(const {wrap} of items)host.insertBefore(wrap,marker);marker.remove();
   }
+  compactGoldenPigPayments(root);
   root.querySelectorAll('[data-daily-summary]').forEach(group=>group.addEventListener('click',e=>{
     const open=e.target.closest('[data-wm-summary-open]');
     const list=e.target.closest('[data-wm-summary-list]');
     if(!open&&!list)return;
     e.preventDefault();e.stopPropagation();
     if(open){closeWorkGroupPopup();openWorkMemo(group.dataset.dailySummary);}
-    else openWorkGroupPopup(group.dataset.dailySummary,group.dataset.workGroup);
+    else openWorkGroupPopup(group.dataset.dailySummary,group.dataset.workGroup,group.dataset.paymentRoot||'');
   }));
 }
 function workMemoBoardDays(){
@@ -6024,9 +6110,9 @@ function workMemoDayCard(date){
   const sections=groups.map(([kind,title])=>{
     const items=kind==='combined'?wmCombinedRows(date,rows):rows.filter(x=>x.kind===kind);
     const moved=activeMoved.filter(x=>{const g=x.group||(x.daily?'daily':'extra');return kind==='combined'?WM_COMBINED_KINDS.has(g):g===kind;});
-    const stat=workMemoStats(items,moved.length).label;
+    const stat=calendarGroupSummaryStats(kind,items,moved.length);
     const foldKey=`group|${date}|${kind}`;
-    return `<details class="wmSection wmSection-${kind}" data-wm-section="${kind}" data-wm-fold-key="${esc(foldKey)}"${wmFoldOpen(foldKey,kind!=='payment'||items.length>0)}><summary class="wmSectionTitle">${title} <b>${stat}</b></summary>${list(items)}</details>`;
+    return `<details class="wmSection wmSection-${kind}" data-wm-section="${kind}" data-wm-fold-key="${esc(foldKey)}"${wmFoldOpen(foldKey,kind!=='payment'||items.length>0)}><summary class="wmSectionTitle">${title} <b title="${esc(stat.description||stat.label)}">${esc(stat.label)}</b></summary>${list(items)}</details>`;
   }).join('');
   return `<article class="wmDayCard ${today?'wmTodayCard':''}" data-wm-date="${date}">
     ${isTodayWorkPopup?wmCompactToolbar(date,combined,dayStats,today):`<div class="wmDayHead"><div><strong>${Number(date.slice(5,7))}/${Number(date.slice(8,10))} <span>(${wd})</span></strong>${today?'<em>오늘</em>':''}</div><div class="wmDayHeadActions">${isTodayWorkPopup?`<button type="button" class="wmCompactNav" data-wm-compact-prev aria-label="이전 날짜">‹</button><input class="wmCompactDate" type="date" data-wm-compact-date value="${date}" aria-label="업무 날짜 선택"><button type="button" class="wmCompactNav" data-wm-compact-next aria-label="다음 날짜">›</button>`:''}<span class="wmDayStatusActions"><small>${esc(dayStats.label)}</small><button type="button" class="wmCombinedToggle ${combined?'active':''}" data-wm-combined-toggle="${date}" aria-pressed="${combined}" title="${combined?'일·주·월·추가업무 분류별 보기':'일·주·월·추가업무를 한 목록에서 순서대로 보기'}">${combined?'분류 보기':'통합 보기'}</button>${!isTodayWorkPopup?`<button type="button" data-wm-popout="${date}" title="${esc(workMemoShortDate(date))} 업무를 별도 창에서 보기">↗ 팝업</button>`:''}</span></div></div>`}
@@ -8845,7 +8931,7 @@ function downloadBackup(){
   const now=new Date();
   const payload={
     type:'my-calendar-backup',
-    appVersion:'2.185',
+    appVersion:'2.186',
     exportedAt:now.toISOString(),
     accountEmail:currentUser.email||'',
     state
