@@ -1,6 +1,6 @@
-import { initPrivacyLock } from './privacy-lock.js?v=2.184';
-import { createTimetableFeature, defaultTimetable, normalizeTimetable } from './timetable.js?v=2.184';
-import { createEventPhotoManager, normalizeEventPhotos } from './event-photos.js?v=2.184';
+import { initPrivacyLock } from './privacy-lock.js?v=2.185';
+import { createTimetableFeature, defaultTimetable, normalizeTimetable } from './timetable.js?v=2.185';
+import { createEventPhotoManager, normalizeEventPhotos } from './event-photos.js?v=2.185';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
 import {
   getAuth, setPersistence, browserLocalPersistence, onAuthStateChanged,
@@ -95,7 +95,7 @@ function normalizeHeaderGoalColors(raw,goalCount){
 }
 
 const defaultState = () => ({
-  version: '2.184',
+  version: '2.185',
   calendars: [
     {id:'work',name:'아도라블',color:'#bfe8c9',order:1,period:'오전',capacity:5,capacityUnknown:false,capacityByDay:Object.fromEntries([0,1,2,3,4,5,6].map(d=>[d,{hours:d===0||d===6?0:5,unknown:false}])),parentId:''},
     {id:'personal',name:'개인업무',color:'#d9d9d9',order:2,period:'오후',capacity:3,capacityUnknown:false,capacityByDay:Object.fromEntries([0,1,2,3,4,5,6].map(d=>[d,{hours:d===0||d===6?0:3,unknown:false}])),parentId:''},
@@ -453,7 +453,7 @@ function normalizeState(raw){
     }
   });
   return {
-    version: '2.184',
+    version: '2.185',
     calendars,
     timetable: normalizeTimetable(s.timetable),
     trash: Array.isArray(s.trash) ? s.trash.filter(x=>x && x.id && x.type && x.title && x.deletedAt).slice(0,50).map(x=>({...x})) : [],
@@ -1943,8 +1943,34 @@ function commonTopLaneHtml(es, compact=false, force=false){
 function nonQuickItemsHtml(es, compact=false){
   return (es||[]).filter(e=>!isQuickLaneItem(e) && e.kind!=='appointment' && e.kind!=='anniversary').map(e=>eventItemHtml(e,compact)).join('');
 }
+// v2.185: only payments outside the two company trees remain in the shared
+// (personal) calendar payment lane. The sidebar's all-payment list is unchanged.
+function isGoldenPigCalendar(calId){
+  const root=topAncestor(calId);
+  if(!root)return false;
+  const normalize=value=>String(value||'').toLowerCase()
+    .replace(/주식회사|㈜|\(주\)/g,'').replace(/[^a-z0-9가-힣]/g,'');
+  return ['골든피그','goldenpig'].includes(normalize(root.name))
+    || ['골든피그','goldenpig'].includes(normalize(root.id));
+}
+function companyPaymentRoot(e){
+  if(!e||e.kind!=='payment'||isPreparationManagedItem(e))return null;
+  return isAdorableCalendar(e.calId)||isGoldenPigCalendar(e.calId)?topAncestor(e.calId):null;
+}
+function isCompanyPayment(e){return !!companyPaymentRoot(e);}
+function isSharedPaymentLaneItem(e){
+  return e?.kind==='payment'&&!isPreparationManagedItem(e)&&!isCompanyPayment(e);
+}
+function isCalendarLaneItem(e){
+  return !isPreparationManagedItem(e)&&!['appointment','anniversary'].includes(e.kind)
+    &&(e.kind!=='payment'||isCompanyPayment(e))&&!isQuickLaneItem(e);
+}
+function companyPaymentFirst(events){
+  // Stable partition: keep manual ordering within the payment and normal blocks.
+  return [...(events||[])].sort((a,b)=>Number(isCompanyPayment(b))-Number(isCompanyPayment(a)));
+}
 function paymentLaneHtml(es, compact=false, force=false){
-  const payments=(es||[]).filter(e=>e.kind==='payment'&&!isPreparationManagedItem(e));
+  const payments=(es||[]).filter(isSharedPaymentLaneItem);
   if(!payments.length && !force) return '';
   return `<div class="paymentLane ${compact?'compactPaymentLane':''} ${!payments.length?'emptyLane':''}"><div class="paymentLaneHead"><span>₩ 납부</span><small>${payments.length}건</small></div><div class="paymentLaneItems">${payments.map(e=>eventItemHtml(e,compact)).join('')}</div></div>`;
 }
@@ -1975,7 +2001,7 @@ function groupHtml(date, es){
   const paymentHtml=paymentLaneHtml(es,false,!filtering);
   const appointmentEvents=(es||[]).filter(e=>e.kind==='appointment'&&!isPreparationManagedItem(e));
   const quickEvents=(es||[]).filter(e=>isQuickLaneItem(e)&&!isPreparationManagedItem(e));
-  const workEvents=(es||[]).filter(e=>!isPreparationManagedItem(e) && e.kind!=='payment' && e.kind!=='appointment' && e.kind!=='anniversary' && !isQuickLaneItem(e));
+  const workEvents=(es||[]).filter(isCalendarLaneItem);
   let html='';
   const visible=displayCals(), visibleIds=new Set(visible.map(c=>c.id));
   let total=appointmentEvents.reduce((sum,e)=>sum+workloadDuration(e),0) + quickEvents.reduce((sum,e)=>sum+workloadDuration(e),0), totalCapacity=0, hasUnknownCapacity=false, blockedRootCount=0;
@@ -1983,9 +2009,9 @@ function groupHtml(date, es){
     const members=[root,...descendants(root.id)].filter(c=>visibleIds.has(c.id));
     if(!members.length) continue;
     const memberIds=new Set(members.map(c=>c.id));
-    const groupEvents=workEvents.filter(e=>memberIds.has(e.calId));
+    const groupEvents=companyPaymentFirst(workEvents.filter(e=>memberIds.has(e.calId)));
     if(!groupEvents.length) continue;
-    const rootSum=groupEvents.filter(e=>!isPreparationManagedItem(e)).reduce((sum,e)=>sum+workloadDuration(e),0);
+    const rootSum=groupEvents.filter(e=>!isPreparationManagedItem(e)&&e.kind!=='payment').reduce((sum,e)=>sum+workloadDuration(e),0);
     total+=rootSum;
     const rootCapInfo=capacityForDate(root,date);
     if(rootCapInfo.blocked) blockedRootCount++;
@@ -1995,13 +2021,16 @@ function groupHtml(date, es){
     const rootCollapsed=isDayCalCollapsed(date,displayCal.id);
     const blockedTitle=rootCapInfo.blocked?' · 가용시간 차단 일정 있음':'';
     html += `<div class="group calendarTreeGroup ${rootCollapsed?'collapsed':''}" style="--group-color:${esc(displayCal.color)}"><div class="groupHead" style="background:${esc(displayCal.color)}55" title="${esc(displayCal.name)}${blockedTitle}">${dayCalHeadHtml(date,displayCal,rootSum,rootCapInfo.hours,rootCapInfo.unknown)}</div><div class="dayCalGroupBody">`;
+    const companyPayments=groupEvents.filter(isCompanyPayment);
+    const otherEvents=groupEvents.filter(e=>!isCompanyPayment(e));
+    if(companyPayments.length)html+=laneOrderedItemsHtml(companyPayments,displayCal.id);
     if(singleChildOnly){
-      html += nonQuickItemsHtml(groupEvents,false);
+      html += nonQuickItemsHtml(otherEvents,false);
     }else{
-      const direct=groupEvents.filter(e=>e.calId===root.id);
+      const direct=otherEvents.filter(e=>e.calId===root.id);
       if(direct.length) html += nonQuickItemsHtml(direct,false);
       for(const child of members.filter(c=>c.id!==root.id)){
-        const xs=groupEvents.filter(e=>e.calId===child.id); if(!xs.length) continue;
+        const xs=otherEvents.filter(e=>e.calId===child.id); if(!xs.length) continue;
         const depth=Math.max(1,calendarDepth(child.id));
         const childCollapsed=isDayCalCollapsed(date,child.id);
         html += `<div class="subCalGroup ${childCollapsed?'collapsed':''}" style="--sub-depth:${depth}"><div class="subCalHead" style="border-left-color:${esc(child.color)};background:color-mix(in srgb, ${esc(child.color)} 14%, white)">${daySubCalHeadHtml(date,child,'↳ ')}</div><div class="dayCalGroupBody">${nonQuickItemsHtml(xs,false)}</div></div>`;
@@ -3350,7 +3379,7 @@ function eventOrderGroupKey(e){
   if(!e) return '';
   if(e.kind==='anniversary' || e.kind==='appointment') return 'common';
   if(isQuickLaneItem(e)) return 'quick';
-  if(e.kind==='payment') return 'payment';
+  if(e.kind==='payment') return companyPaymentRoot(e)?`payment:${companyPaymentRoot(e).id}`:'payment';
   const root=topAncestor(e.calId);
   return `cal:${root?.id||e.calId||''}`;
 }
@@ -4116,7 +4145,7 @@ function laneCellCommonHtml(es){
 }
 function laneCellPrepHtml(es){ return (es||[]).filter(e=>isPreparationLaneItem(e)).map(e=>eventItemHtml(e,false)).join(''); }
 function laneCellQuickHtml(es){ const xs=(es||[]).filter(e=>!isPreparationManagedItem(e)&&isQuickLaneItem(e)); return calendarGroupedItemsHtml(xs,false); }
-function laneCellPaymentHtml(es){ return (es||[]).filter(e=>!isPreparationManagedItem(e)&&e.kind==='payment').map(e=>eventItemHtml(e,false)).join(''); }
+function laneCellPaymentHtml(es){ return (es||[]).filter(isSharedPaymentLaneItem).map(e=>eventItemHtml(e,false)).join(''); }
 function laneOrderedItemsHtml(events,rootId){
   let previousSubCalId='';
   return (events||[]).map(e=>{
@@ -4128,7 +4157,7 @@ function laneOrderedItemsHtml(events,rootId){
 }
 function rootLaneCellHtml(date,root,es,visibleIds){
   const members=laneCalendarMembers(root,visibleIds), memberIds=new Set(members.map(c=>c.id));
-  const normal=(es||[]).filter(e=>!isPreparationManagedItem(e) && memberIds.has(e.calId) && !['anniversary','appointment','payment'].includes(e.kind) && !isQuickLaneItem(e));
+  const normal=companyPaymentFirst((es||[]).filter(e=>memberIds.has(e.calId)&&isCalendarLaneItem(e)));
   const allForLoad=(es||[]).filter(e=>memberIds.has(e.calId) && !isPreparationManagedItem(e) && !['anniversary','payment'].includes(e.kind));
   const sum=allForLoad.reduce((a,e)=>a+workloadDuration(e),0), cap=capacityForDate(root,date);
   let body='';
@@ -4184,7 +4213,7 @@ function scheduleWeekBoard(days,map){
   const allEvents=Object.values(map).flat();
   const hasPrep=allEvents.some(e=>isPreparationLaneItem(e));
   const hasQuick=allEvents.some(e=>!isPreparationManagedItem(e)&&isQuickLaneItem(e));
-  const hasPayment=allEvents.some(e=>!isPreparationManagedItem(e)&&e.kind==='payment');
+  const hasPayment=allEvents.some(isSharedPaymentLaneItem);
   let html=`<div class="scheduleBoard"><div class="laneLabelWidthResizer" data-lane-label-resize="1" title="좌우로 드래그해 캘린더 이름 영역 너비 조절 · 더블클릭 기본너비"></div>${scheduleDateHeader(days)}`;
   // 공통 일정은 캘린더 필터와 무관하게 항상 유지한다.
   html+=scheduleLaneHtml('common','공통일정',days,map,(date,es)=>laneCellCommonHtml(es),{type:'common',color:'#d9b5cc'});
@@ -4429,7 +4458,7 @@ function mobileCommonBodyHtml(es){
 }
 function mobileRootSectionHtml(date,root,es,visibleIds){
   const members=laneCalendarMembers(root,visibleIds), ids=new Set(members.map(c=>c.id));
-  const normal=(es||[]).filter(e=>!isPreparationManagedItem(e)&&ids.has(e.calId)&&!['anniversary','appointment','payment'].includes(e.kind) && !isQuickLaneItem(e));
+  const normal=companyPaymentFirst((es||[]).filter(e=>ids.has(e.calId)&&isCalendarLaneItem(e)));
   const allForLoad=(es||[]).filter(e=>ids.has(e.calId)&&!isPreparationManagedItem(e)&&!['anniversary','payment'].includes(e.kind));
   const sum=allForLoad.reduce((a,e)=>a+workloadDuration(e),0), cap=capacityForDate(root,date);
   const meta=cap.unknown?`${fmtH(sum)} / 미정`:`${fmtH(sum)} / ${fmtH(cap.hours)}${cap.blocked?' · 차단':''}`;
@@ -4466,7 +4495,7 @@ function renderMobileSchedule(days,map){
   const common=es.filter(e=>!isPreparationManagedItem(e)&&(e.kind==='anniversary'||e.kind==='appointment'));
   const prep=es.filter(e=>isPreparationLaneItem(e));
   const quick=es.filter(e=>!isPreparationManagedItem(e)&&isQuickLaneItem(e));
-  const payments=es.filter(e=>!isPreparationManagedItem(e)&&e.kind==='payment');
+  const payments=es.filter(isSharedPaymentLaneItem);
   const stats=mobileDayWorkStats(selected,es);
   const dayMeta=stats.unknown?`${fmtH(stats.total)} · 일부 미정`:(stats.totalCap?`${fmtH(stats.total)} / ${fmtH(stats.totalCap)}`:fmtH(stats.total));
   let sections='';
@@ -4867,8 +4896,8 @@ function monthCellEventsHtml(date, es){
   const common=ordered.filter(e=>!isPreparationManagedItem(e)&&(e.kind==='anniversary' || e.kind==='appointment'));
   const prep=ordered.filter(e=>isPreparationLaneItem(e));
   const quick=ordered.filter(e=>!isPreparationManagedItem(e)&&isQuickLaneItem(e));
-  const payments=ordered.filter(e=>!isPreparationManagedItem(e)&&e.kind==='payment');
-  const normal=ordered.filter(e=>!isPreparationManagedItem(e)&&e.kind!=='payment' && e.kind!=='appointment' && e.kind!=='anniversary' && !isQuickLaneItem(e));
+  const payments=ordered.filter(isSharedPaymentLaneItem);
+  const normal=companyPaymentFirst(ordered.filter(isCalendarLaneItem));
   return `${commonTopLaneHtml(common,true)}${prepLaneHtml(prep,true)}${quickLaneHtml(quick,true)}${paymentLaneHtml(payments,true)}${normal.map(e=>eventItemHtml(e,true)).join('')}<button type="button" class="moreEventsBtn" data-more-date="${esc(date)}" hidden></button>`;
 }
 // 모든 카드를 배치한 뒤 실제 셀의 높이로 판단한다. 넘치는 경우에만 +N 표시.
@@ -4935,7 +4964,7 @@ function orderedMultiWeekEvents(es){
     if(!isPreparationManagedItem(e)&&(e.kind==='anniversary'||e.kind==='appointment')) return 0;
     if(isPreparationLaneItem(e)) return 1;
     if(!isPreparationManagedItem(e)&&isQuickLaneItem(e)) return 2;
-    if(!isPreparationManagedItem(e)&&e.kind==='payment') return 3;
+    if(isSharedPaymentLaneItem(e)) return 3;
     return 4;
   };
   return events.map((e,index)=>({e,index,lane:laneRank(e)}))
@@ -4943,6 +4972,11 @@ function orderedMultiWeekEvents(es){
       if(a.lane!==b.lane) return a.lane-b.lane;
       // 영역 안에서는 캘린더 설정에서 저장한 순서(부속 캘린더 포함)를 따른다.
       if(a.lane===2||a.lane===3||a.lane===4){
+        const ar=topAncestor(a.e.calId),br=topAncestor(b.e.calId);
+        if(a.lane===4&&ar?.id&&ar.id===br?.id){
+          const paymentRank=Number(isCompanyPayment(b.e))-Number(isCompanyPayment(a.e));
+          if(paymentRank)return paymentRank;
+        }
         const ca=calPositions.get(a.e.calId)??99999;
         const cb=calPositions.get(b.e.calId)??99999;
         if(ca!==cb) return ca-cb;
@@ -5075,7 +5109,7 @@ function dayViewGroupHtml(date,es){
   const paymentHtml=paymentInner?dayResizableSectionHtml('payment',paymentInner,{type:'payment',color:'#e6d399'}):'';
   const appointmentEvents=(es||[]).filter(e=>e.kind==='appointment'&&!isPreparationManagedItem(e));
   const quickEvents=(es||[]).filter(e=>isQuickLaneItem(e)&&!isPreparationManagedItem(e));
-  const workEvents=(es||[]).filter(e=>!isPreparationManagedItem(e) && e.kind!=='payment' && e.kind!=='appointment' && e.kind!=='anniversary' && !isQuickLaneItem(e));
+  const workEvents=(es||[]).filter(isCalendarLaneItem);
   let html='';
   const visible=displayCals(), visibleIds=new Set(visible.map(c=>c.id));
   let total=appointmentEvents.reduce((sum,e)=>sum+workloadDuration(e),0) + quickEvents.reduce((sum,e)=>sum+workloadDuration(e),0), totalCapacity=0, hasUnknownCapacity=false, blockedRootCount=0;
@@ -5083,9 +5117,9 @@ function dayViewGroupHtml(date,es){
     const members=[root,...descendants(root.id)].filter(c=>visibleIds.has(c.id));
     if(!members.length) continue;
     const memberIds=new Set(members.map(c=>c.id));
-    const groupEvents=workEvents.filter(e=>memberIds.has(e.calId));
+    const groupEvents=companyPaymentFirst(workEvents.filter(e=>memberIds.has(e.calId)));
     if(!groupEvents.length) continue;
-    const rootSum=groupEvents.filter(e=>!isPreparationManagedItem(e)).reduce((sum,e)=>sum+workloadDuration(e),0);
+    const rootSum=groupEvents.filter(e=>!isPreparationManagedItem(e)&&e.kind!=='payment').reduce((sum,e)=>sum+workloadDuration(e),0);
     total+=rootSum;
     const rootCapInfo=capacityForDate(root,date);
     if(rootCapInfo.blocked) blockedRootCount++;
@@ -5617,7 +5651,9 @@ function refreshWorkGroupPopup(){
   const anchor=[...document.querySelectorAll('#main [data-daily-summary]')].find(x=>x.dataset.dailySummary===date && x.dataset.workGroup===kind);
   if(!anchor){closeWorkGroupPopup();return;}
   const label=WM_GROUPS.find(x=>x[0]===kind)?.[1]||'업무';
-  const rows=workMemoTasks(date).filter(x=>x.kind===kind&&!isMorningWork(x.e));
+  const focus=focusedCalendarIds();
+  const rows=workMemoTasks(date).filter(x=>x.kind===kind&&!isMorningWork(x.e)&&
+    (kind!=='payment'||!x.e||(!isCalendarHidden(x.e.calId)&&(!focus||focus.has(x.e.calId)))));
   const moved=workMemoActiveMovedOut(date).filter(x=>(x.group||(x.daily?'daily':'extra'))===kind).length;
   const currentScroll=pop.querySelector('.wmGroupPopupList')?.scrollTop||0;
   const popupFoldKey=`popup|${date}|${kind}`;
@@ -5704,11 +5740,13 @@ function compactDailyEventsInCalendar(){
     if(!e)return;
     const date=node.dataset.renderDate||node.dataset.occurrence;
     if(!workMemoDateValid(date))return;
-    // 약속·기념일·납부·준비마감은 기존 달력 위치를 유지합니다.
-    // 같은 날짜에 등록한 일반 업무와 Quick 업무만 분류별로 축약합니다.
-    if(['anniversary','appointment','payment'].includes(e.kind)||e.prepEnabled||node.dataset.prepDay==='1'||node.dataset.purchaseDue==='1')return;
+    // Adorable's actual payment cards join its existing payment summary;
+    // Golden Pig and personal payments remain individual cards. Unified view
+    // keeps independent payment card positions and list view keeps payment details.
+    if(['anniversary','appointment'].includes(e.kind)||e.prepEnabled||node.dataset.prepDay==='1'||node.dataset.purchaseDue==='1')return;
     const occurrence={...e,_renderDate:date,_occurrenceStart:node.dataset.occurrence};
     const kind=workMemoGroup(occurrence);
+    if(e.kind==='payment'&&(!isAdorableCalendar(e.calId)||kind!=='payment'||root.classList.contains('unifiedCalendarView')||view==='list'))return;
     if(kind==='off'||isMorningWork(occurrence))return;
     // 여러 날짜에 걸친 일정은 시작 날짜에만 하나로 묶고 나머지는 유지합니다.
     if(e.repeat!=='none' && node.dataset.occurrence!==date)return;
@@ -5738,7 +5776,7 @@ function compactDailyEventsInCalendar(){
     // When every task is marked "안 함", dim the group without marking it completed.
     // This remains a presentation-only status: completion statistics stay unchanged.
     const skippedOnly=statsWithMoved.total===0 && statsWithMoved.skipped>0;
-    const name=WM_GROUPS.find(x=>x[0]===kind)?.[1]||'업무';
+    const name=kind==='payment'?'납부':(WM_GROUPS.find(x=>x[0]===kind)?.[1]||'업무');
     // 이름과 숫자는 서로 다른 동작: 이름은 해당 날짜의 업무 화면, 숫자는 상세 팝업.
     // button 안에 button을 중첩하지 않도록 묶음 컨테이너는 div로 구성합니다.
     const summary=document.createElement('div');
@@ -5766,10 +5804,12 @@ function compactDailyEventsInCalendar(){
         if(row.custom)return !focus || focus.has(adorableRoot()?.id);
         const e=row.e;
         return !!e && !isCalendarHidden(e.calId) && (!focus||focus.has(e.calId)) &&
-          !['anniversary','appointment','payment'].includes(e.kind) &&
+          !['anniversary','appointment'].includes(e.kind) &&
+          (e.kind!=='payment'||(row.kind==='payment'&&isAdorableCalendar(e.calId)&&!root.classList.contains('unifiedCalendarView'))) &&
           !e._prepDay && !e._purchaseDue && !e.prepEnabled;
       });
-      for(const [kind,name] of WM_GROUPS){
+      for(const [kind,groupName] of WM_GROUPS){
+        const name=kind==='payment'?'납부':groupName;
         if(root.querySelector(`[data-daily-summary="${date}"][data-work-group="${kind}"]`))continue;
         const rows=tasks.filter(row=>row.kind===kind);
         if(!rows.length)continue;
@@ -5784,14 +5824,18 @@ function compactDailyEventsInCalendar(){
         let host=null;
         if(root.classList.contains('unifiedCalendarView')){
           host=root.querySelector(`.unifiedDayList[data-dropdate="${date}"]`);
-        }else if(root.classList.contains('mobileScheduleView')){
-          host=root.querySelector(`[data-mobile-section="cal:${adorableRoot()?.id}"] .mobileAgendaBody`);
         }else{
-          const rootId=adorableRoot()?.id;
-          host=root.querySelector(`.scheduleLane[data-lane-key="cal:${rootId}"] .scheduleLaneCell[data-dropdate="${date}"]`)
-
-            ||root.querySelector(`.multiCompactCell[data-dropdate="${date}"] .multiCompactEvents`)
-            ||root.querySelector(`.cell[data-dropdate="${date}"],.dayResizableBoard[data-dropdate="${date}"]`);
+          const company=adorableRoot();
+          const members=company?laneCalendarMembers(company,new Set(displayCals().map(c=>c.id))):[];
+          const rootId=members.length===1&&members[0].id!==company?.id?members[0].id:company?.id;
+          if(root.classList.contains('mobileScheduleView')){
+            host=root.querySelector(`[data-mobile-section="cal:${rootId}"] .mobileAgendaBody`);
+          }else{
+            host=root.querySelector(`.scheduleLane[data-lane-key="cal:${rootId}"] .scheduleLaneCell[data-dropdate="${date}"]`)
+              ||root.querySelector(`.dayResizableSection[data-day-lane-key="cal:${rootId}"] .dayCalGroupBody`)
+              ||root.querySelector(`.multiCompactCell[data-dropdate="${date}"] .multiCompactEvents`)
+              ||root.querySelector(`.cell[data-dropdate="${date}"],.dayResizableBoard[data-dropdate="${date}"]`);
+          }
         }
         if(host)host.appendChild(sum);
       }
@@ -8801,7 +8845,7 @@ function downloadBackup(){
   const now=new Date();
   const payload={
     type:'my-calendar-backup',
-    appVersion:'2.184',
+    appVersion:'2.185',
     exportedAt:now.toISOString(),
     accountEmail:currentUser.email||'',
     state
