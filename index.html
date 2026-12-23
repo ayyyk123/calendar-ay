@@ -755,5 +755,1628 @@
     </div>
   </div>
 </dialog>
+<!-- minimal-ui-layer:start -->
+<style id="minimal-ui-layer">
+@import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css');
+
+@layer mui {
+/* ==========================================================================
+   calendar-ay 초미니멀 플랫 리스트 UI + "앱 감성 20%" 레이어 (minimal-ui-layer)
+   - 흰 배경 · 얇은 1px 가로선(#eceef1) · 단정한 앱 모서리(6~8px) · 작고 또렷한 글씨
+   - 단일 산세리프(Pretendard/Noto Sans KR) + tabular-nums 강제 통일
+   - 높이 최소화 / 정보 밀도 UP
+   - 설명·안내 문구 기본 숨김 + ⓘ 토글 (DOM 텍스트·버튼 100% 보존)
+   - 기존 로직 / Firebase 경로 / localStorage 키 / 날짜 계산 변경 0
+   - 기존 index.html 본문은 한 줄도 삭제·수정하지 않고 맨 끝에만 추가됨
+   ========================================================================== */
+
+/* ---------- 0. 글씨체 · 색 · 모서리 토큰 ---------- */
+
+html{
+  --mui-bg:#ffffff;
+  --mui-panel:#ffffff;
+  --mui-text:#191f28;
+  --mui-text2:#333d4b;
+  --mui-muted:#6b7684;
+  --mui-faint:#8b95a1;
+  --mui-line:#eceef1;
+  --mui-line2:#dcdfe4;
+  --mui-soft:#f7f8fa;
+  --mui-fill:#f2f4f6;
+  --mui-primary:#3182f6;
+  --mui-primary-ink:#1b64da;
+  --mui-primary-soft:#eaf2fe;
+  --mui-green:#12b886;
+  --mui-green-ink:#0a7350;
+  --mui-green-soft:#e3f4ec;
+  --mui-amber:#f5a623;
+  --mui-amber-ink:#8a5200;
+  --mui-amber-soft:#fff1d6;
+  --mui-red:#e5343f;
+  --mui-red-ink:#c9353f;
+  --mui-red-soft:#fdecee;
+  --mui-purple:#6b5bff;
+  --mui-purple-ink:#5b4bd6;
+  --mui-purple-soft:#eeecff;
+  --mui-radius:6px;
+  --mui-radius-lg:8px;
+}
+
+html,
+html body,
+html body h1, html body h2, html body h3, html body h4, html body h5, html body h6,
+html body button, html body input, html body select, html body textarea, html body option, html body optgroup,
+html body table, html body th, html body td, html body span, html body div, html body p,
+html body label, html body a, html body strong, html body b, html body i, html body em, html body small,
+html body ul, html body ol, html body li, html body section, html body header, html body footer,
+html body nav, html body main, html body aside, html body dialog, html body form, html body menu,
+html body *,
+html body *::before,
+html body *::after{
+  font-family: 'Pretendard','Pretendard Variable','Noto Sans KR','Noto Sans CJK KR',-apple-system,BlinkMacSystemFont,
+               'Apple SD Gothic Neo','Malgun Gothic','맑은 고딕',system-ui,sans-serif !important;
+  font-variant-numeric: tabular-nums !important;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+html body{
+  background: var(--mui-bg) !important;
+  color: var(--mui-text) !important;
+  font-size: 12.5px !important;
+  font-weight: 400;
+  letter-spacing: -.012em;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* 모든 그림자 제거 + 기본 모서리 6px (앱 감성 20% 각도) */
+html body *,
+html body *::before,
+html body *::after{
+  box-shadow: none !important;
+}
+html body *:not(svg):not(path):not(circle):not(rect):not(line):not(polyline):not(polygon):not(g):not(text):not(tspan):not(defs){
+  border-radius: var(--mui-radius) !important;
+}
+/* 원형으로 남겨야 하는 작은 점·인디케이터 */
+html body .dot,
+html body .saveDot,
+html body .scheduleLaneDot,
+html body .mobileDayDots i,
+html body .mobileAgendaHead > span i,
+html body #privacyDots i,
+html body .spinner,
+html body .privacyWorkDays input:checked + span,
+html body .paymentDeliveryMark{
+  border-radius: 50% !important;
+}
+.spinner{ border-radius:50% !important; }
+
+/* 얇은 스크롤바 */
+html body *{
+  scrollbar-width: thin;
+  scrollbar-color: #d7dbe0 transparent;
+}
+
+/* ---------- 1. 공통 컨트롤 ---------- */
+html body button{
+  border-color: var(--mui-line2) !important;
+  border-radius: var(--mui-radius) !important;
+  color: var(--mui-text2) !important;
+  font-size:11.5px !important;
+  font-weight:500 !important;
+  line-height:1.2 !important;
+  transition: background-color .12s ease, border-color .12s ease, color .12s ease, transform .06s ease;
+}
+html body button:hover{ background: var(--mui-soft) !important; }
+html body button:active{ transform: scale(.985); background: var(--mui-fill) !important; }
+html body button.primary,
+html body dialog button.primary{
+  background: var(--mui-primary) !important;
+  border-color: var(--mui-primary) !important;
+  color:#fff !important;
+  font-weight:600 !important;
+}
+html body button.primary:hover{ background: var(--mui-primary-ink) !important; }
+html body button.danger{ color: var(--mui-red-ink) !important; }
+html body input:not([type="checkbox"]):not([type="radio"]),
+html body select,
+html body textarea{
+  border:1px solid var(--mui-line2) !important;
+  border-radius: var(--mui-radius) !important;
+  background:#fff !important;
+  color: var(--mui-text) !important;
+  font-size:11.5px !important;
+  padding:4px 7px !important;
+  min-height:28px !important;
+}
+html body input:focus-visible,
+html body select:focus-visible,
+html body textarea:focus-visible,
+html body button:focus-visible{
+  outline:2px solid var(--mui-primary) !important;
+  outline-offset:1px !important;
+}
+html body input[type="checkbox"],
+html body input[type="radio"]{
+  accent-color: var(--mui-primary) !important;
+  width:14px !important;
+  height:14px !important;
+}
+
+/* ---------- 2. 상단 헤더 (sticky · 반투명 블러 바) ---------- */
+html body:not(.todayWorkPopup) > header.calendarHeader{
+  --toolbar-control-h: 26px !important;
+  background: rgba(255,255,255,.92) !important;
+  -webkit-backdrop-filter: blur(10px) saturate(1.4);
+  backdrop-filter: blur(10px) saturate(1.4);
+  border-bottom: 1px solid var(--mui-line) !important;
+  padding: 4px 8px !important;
+  gap: 3px 6px !important;
+  min-height: 40px !important;
+  height: auto !important;
+  position: sticky !important;
+  top: 0 !important;
+  z-index: 40 !important;
+}
+html body:not(.todayWorkPopup) > header.calendarHeader .brand b{
+  font-size:14px !important; font-weight:700 !important; letter-spacing:-.03em !important; color: var(--mui-text) !important;
+}
+html body:not(.todayWorkPopup) > header.calendarHeader .brand small{
+  font-size:9.5px !important; font-weight:500 !important; color: var(--mui-faint) !important;
+}
+html body:not(.todayWorkPopup) > header.calendarHeader #range{
+  font-size:11.5px !important; font-weight:600 !important; color: var(--mui-text) !important; letter-spacing:-.02em !important;
+}
+html body:not(.todayWorkPopup) > header.calendarHeader #headerGoals{
+  height: var(--toolbar-control-h) !important;
+  min-height: var(--toolbar-control-h) !important;
+  max-height: var(--toolbar-control-h) !important;
+  max-width: 300px !important;
+  padding: 0 7px !important;
+  border: 1px solid var(--mui-line) !important;
+  border-radius: var(--mui-radius) !important;
+  background: #fff !important;
+  font-size: 10.5px !important;
+  overflow: hidden !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+}
+html body:not(.todayWorkPopup) #headerGoalsHighlight{
+  display:block !important;
+  background:none !important;
+  font-size:10.5px !important;
+  line-height:1.2 !important;
+  color: var(--mui-muted) !important;
+  overflow:hidden !important;
+  text-overflow:ellipsis !important;
+  white-space:nowrap !important;
+  min-width:0 !important;
+}
+html body:not(.todayWorkPopup) #headerGoals.isEmpty #headerGoalsHighlight{ color: var(--mui-faint) !important; }
+html body:not(.todayWorkPopup) #headerGoals .headerGoalsPencil{ font-size:10px !important; color: var(--mui-faint) !important; }
+html body:not(.todayWorkPopup) > header.calendarHeader .dateNavButtons button{
+  height: var(--toolbar-control-h) !important;
+  min-height: var(--toolbar-control-h) !important;
+  width: 22px !important; min-width: 22px !important;
+  border: 1px solid var(--mui-line) !important;
+  border-radius: 0 !important;
+  background: #fff !important;
+  color: var(--mui-text2) !important;
+  font-size: 11.5px !important;
+  padding: 0 !important;
+}
+html body:not(.todayWorkPopup) > header.calendarHeader .dateNavButtons button:first-child{ border-radius: var(--mui-radius) 0 0 var(--mui-radius) !important; }
+html body:not(.todayWorkPopup) > header.calendarHeader .dateNavButtons button:last-child{ border-radius: 0 var(--mui-radius) var(--mui-radius) 0 !important; }
+html body:not(.todayWorkPopup) > header.calendarHeader .dateNavButtons button + button{ border-left: 0 !important; }
+html body:not(.todayWorkPopup) > header.calendarHeader .dateNavButtons #today{ width: 36px !important; min-width: 36px !important; }
+html body:not(.todayWorkPopup) > header.calendarHeader .dateNavButtons #today:active{ background: var(--mui-primary-soft) !important; color: var(--mui-primary-ink) !important; }
+html body:not(.todayWorkPopup) > header.calendarHeader .primaryViewButtons{
+  height: var(--toolbar-control-h) !important; min-height: var(--toolbar-control-h) !important; max-height: var(--toolbar-control-h) !important;
+  border:1px solid var(--mui-line) !important;
+  border-radius: var(--mui-radius) !important;
+  background:#fff !important;
+  overflow:hidden !important;
+}
+html body:not(.todayWorkPopup) > header.calendarHeader .primaryViewBtn{
+  flex: 0 0 24px !important; width:24px !important; min-width:24px !important; max-width:24px !important;
+  height: calc(var(--toolbar-control-h) - 2px) !important; min-height: calc(var(--toolbar-control-h) - 2px) !important; max-height: calc(var(--toolbar-control-h) - 2px) !important;
+  border:0 !important; border-right:1px solid var(--mui-line) !important;
+  border-radius:0 !important;
+  background:#fff !important;
+  color: var(--mui-text2) !important;
+  font-size:11.5px !important;
+  padding:0 !important;
+}
+html body:not(.todayWorkPopup) > header.calendarHeader .primaryViewBtn:last-child{ border-right:0 !important; }
+html body:not(.todayWorkPopup) > header.calendarHeader .primaryViewBtn.on{
+  background: var(--mui-primary) !important; color:#fff !important; border-color: var(--mui-primary) !important; font-weight:600 !important;
+}
+html body:not(.todayWorkPopup) > header.calendarHeader .primaryViewBtn:active{ background: var(--mui-primary-soft) !important; }
+html body:not(.todayWorkPopup) > header.calendarHeader #extraViewMenuToggle{
+  flex:0 0 19px !important; width:19px !important; min-width:19px !important; max-width:19px !important;
+  height: calc(var(--toolbar-control-h) - 2px) !important; min-height: calc(var(--toolbar-control-h) - 2px) !important; max-height: calc(var(--toolbar-control-h) - 2px) !important;
+  border:0 !important; border-left:1px solid var(--mui-line) !important; border-radius:0 !important;
+  background:#fff !important; color: var(--mui-muted) !important; font-size:10px !important; padding:0 !important;
+}
+html body:not(.todayWorkPopup) > header.calendarHeader #extraViewMenuToggle.on{ background: var(--mui-primary) !important; color:#fff !important; }
+html body:not(.todayWorkPopup) > header.calendarHeader #workMemoOpenBtn{
+  height: var(--toolbar-control-h) !important; min-height: var(--toolbar-control-h) !important;
+  min-width: 48px !important; padding: 0 6px !important;
+  border:1px solid var(--mui-line) !important; border-radius: var(--mui-radius) !important;
+  background:#fff !important; color: var(--mui-text2) !important; font-size:11px !important;
+}
+html body:not(.todayWorkPopup) > header.calendarHeader .unifiedCalendarControl,
+html body:not(.todayWorkPopup) > header.calendarHeader #unifiedCalendarToggle,
+html body:not(.todayWorkPopup) > header.calendarHeader #unifiedCalendarSplit{
+  height: var(--toolbar-control-h) !important; min-height: var(--toolbar-control-h) !important;
+  width: var(--toolbar-control-h) !important; min-width: var(--toolbar-control-h) !important;
+  padding:0 !important; border:1px solid var(--mui-line) !important; border-radius: var(--mui-radius) !important;
+  background:#fff !important; color: var(--mui-text2) !important;
+}
+html body:not(.todayWorkPopup) > header.calendarHeader #saveBadge{
+  flex: 0 0 auto !important; width: auto !important; min-width: 0 !important; max-width: 168px !important;
+  height: var(--toolbar-control-h) !important; min-height: var(--toolbar-control-h) !important;
+  padding: 0 7px !important; margin: 0 !important;
+  border:1px solid var(--mui-line) !important; border-radius: var(--mui-radius) !important;
+  background:#fff !important; color: var(--mui-muted) !important;
+  font-size:9.5px !important; gap:4px !important;
+  overflow:hidden !important;
+}
+html body:not(.todayWorkPopup) > header.calendarHeader #saveBadge .saveDot{ width:6px !important; height:6px !important; }
+html body:not(.todayWorkPopup) > header.calendarHeader #saveBadge.saved .saveDot{ background: var(--mui-green) !important; }
+html body:not(.todayWorkPopup) > header.calendarHeader #saveBadge.saving .saveDot,
+html body:not(.todayWorkPopup) > header.calendarHeader #saveBadge.loading .saveDot{ background: var(--mui-amber) !important; }
+html body:not(.todayWorkPopup) > header.calendarHeader #saveBadge.error .saveDot{ background: var(--mui-red) !important; }
+html body:not(.todayWorkPopup) > header.calendarHeader #manualSaveBtn{
+  height: var(--toolbar-control-h) !important; min-height: var(--toolbar-control-h) !important;
+  width: var(--toolbar-control-h) !important; min-width: var(--toolbar-control-h) !important;
+  padding:0 !important; font-size:12px !important;
+  border:1px solid var(--mui-line) !important; border-radius: var(--mui-radius) !important; background:#fff !important;
+}
+html body:not(.todayWorkPopup) > header.calendarHeader #sidebarToggle{
+  height: var(--toolbar-control-h) !important; min-height: var(--toolbar-control-h) !important;
+  border:1px solid var(--mui-line) !important; border-radius: var(--mui-radius) !important;
+  background:#fff !important; font-size:12px !important; padding:0 !important;
+}
+html body:not(.todayWorkPopup) > header.calendarHeader .calendarShortcutRow > button,
+html body:not(.todayWorkPopup) > header.calendarHeader .calendarShortcutRow > a{
+  flex: 0 0 var(--toolbar-control-h) !important;
+  width: var(--toolbar-control-h) !important; min-width: var(--toolbar-control-h) !important; max-width: var(--toolbar-control-h) !important;
+  height: var(--toolbar-control-h) !important; min-height: var(--toolbar-control-h) !important; max-height: var(--toolbar-control-h) !important;
+  padding:0 !important; font-size:12px !important;
+  border:1px solid var(--mui-line) !important; border-radius: var(--mui-radius) !important; background:#fff !important;
+}
+html body:not(.todayWorkPopup) > header.calendarHeader .calendarShortcutRow > button:active,
+html body:not(.todayWorkPopup) > header.calendarHeader .calendarShortcutRow > a:active{
+  background: var(--mui-primary-soft) !important;
+}
+html body:not(.todayWorkPopup) > header.calendarHeader .icloudShortcut{ color:#3b82d6 !important; }
+html body:not(.todayWorkPopup) > header.calendarHeader .calendarShortcutRow svg{ width:14px !important; height:14px !important; }
+html body:not(.todayWorkPopup) > header.calendarHeader #currentViewMenu{
+  border:1px solid var(--mui-line) !important; border-radius: var(--mui-radius) !important; background:#fff !important; padding:3px !important;
+}
+html body:not(.todayWorkPopup) > header.calendarHeader #currentViewMenu button{
+  height:24px !important; min-height:24px !important; font-size:11px !important; border:0 !important; border-radius:4px !important;
+}
+
+/* ---------- 3. 레이아웃 · 좌측바 ---------- */
+html body:not(.todayWorkPopup) > .layout{
+  background:#fff !important;
+}
+html body > .layout aside#sidebar{
+  background:#fff !important;
+  border-right:1px solid var(--mui-line) !important;
+  padding:6px 8px 14px !important;
+  font-size:11.5px !important;
+  z-index:30 !important;
+}
+html body .sidebarResizer{
+  background: transparent !important;
+}
+html body .sidebarResizer:hover{ background: var(--mui-line) !important; }
+html body #sidebarCollapseBtn{
+  border:1px solid var(--mui-line) !important; border-radius: 0 var(--mui-radius) var(--mui-radius) 0 !important;
+  background:#fff !important; color: var(--mui-faint) !important; font-size:10px !important; padding:0 !important; min-height:0 !important;
+}
+
+#sidebar .sidebarSection{
+  margin: 0 0 6px !important;
+  padding-bottom: 5px !important;
+  border-bottom: 1px solid var(--mui-line) !important;
+}
+#sidebar .sidebarSectionCollapsed{
+  margin-bottom: 0 !important;
+  padding-bottom: 0 !important;
+}
+#sidebar .sidebarSection > .secHead,
+#sidebar .sidebarSection > .secHead.fixedSectionHead,
+#sidebar .sidebarSection > .secHead.paymentSectionHead,
+#sidebar .sidebarSection > .secHead.flexibleSectionHead,
+#sidebar .sidebarSection > .secHead.purchaseSectionHead,
+#sidebar .sidebarSection > .secHead.diarySectionHead{
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  min-height: 26px !important;
+  height: auto !important;
+  padding: 2px 0 !important;
+  margin: 0 0 2px !important;
+  cursor: pointer !important;
+}
+#sidebar .sidebarSection.sidebarSectionCollapsed > .secHead{
+  background: transparent !important;
+  border: 0 !important;
+  margin-bottom: 0 !important;
+}
+#sidebar .sidebarSection > .secHead:hover{ background: transparent !important; }
+#sidebar .sidebarSection > .secHead b{
+  font-size: 11.5px !important; font-weight: 700 !important; color: var(--mui-text) !important; letter-spacing: -.02em !important;
+}
+#sidebar .sidebarSectionGrip{ font-size:10px !important; width:10px !important; opacity:.28 !important; color: var(--mui-faint) !important; }
+#sidebar .calHeadActions, #sidebar .paymentHeadActions, #sidebar .fixedAddWrap{ gap: 2px !important; }
+#sidebar .calHeadActions button,
+#sidebar .paymentHeadActions button,
+#sidebar .fixedAddWrap > button,
+#sidebar #diaryOpenMain{
+  height: 20px !important; min-height: 20px !important; min-width: 0 !important;
+  padding: 0 5px !important; font-size: 9.5px !important; line-height: 1 !important;
+  border: 1px solid var(--mui-line) !important; border-radius: 4px !important;
+  background: #fff !important; color: var(--mui-muted) !important;
+}
+#sidebar .paymentHeadActions button,
+#sidebar .fixedAddWrap > button{ width:20px !important; padding:0 !important; font-size:12px !important; }
+
+/* 사이드바 행 공통: 컴팩트 플랫 리스트 */
+#sidebar .calRow,
+#sidebar .purchaseRow,
+#sidebar .paymentRow,
+#sidebar .ddayRow,
+#sidebar .flexibleItem,
+#sidebar .paymentSidebarItem,
+#sidebar .diaryArchiveRow,
+#sidebar .purchaseCompletedRow{
+  background: transparent !important;
+  border: 0 !important;
+  border-bottom: 1px solid #f3f4f6 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  margin: 0 !important;
+}
+#sidebar .calRow:last-child,
+#sidebar .purchaseRow:last-child,
+#sidebar .paymentRow:last-child,
+#sidebar .ddayRow:last-child{ border-bottom: 0 !important; }
+
+/* 캘린더 목록 행: 이름 · 상태 · 버튼 한 줄 */
+#sidebar #calList .calRow{
+  display: grid !important;
+  grid-template-columns: 13px 14px 8px minmax(0,1fr) auto 16px !important;
+  column-gap: 4px !important;
+  align-items: center !important;
+  min-height: 25px !important;
+  height: 25px !important;
+  padding: 0 2px !important;
+  transition: background-color .12s ease;
+}
+#sidebar #calList .calRow.subCalendarRow{ padding-left: calc(2px + var(--cal-depth,1) * 9px) !important; }
+#sidebar #calList .calRow:hover{ background: var(--mui-soft) !important; }
+#sidebar #calList .calRow:active{ background: var(--mui-primary-soft) !important; }
+#sidebar .calDragGrip{
+  width: 13px !important; min-width: 13px !important; height: 22px !important; min-height: 22px !important;
+  padding: 0 !important; border: 0 !important; background: transparent !important;
+  color: #c5cbd3 !important; font-size: 10px !important; line-height: 1 !important; cursor: grab;
+}
+#sidebar .calVisible{ width: 13px !important; height: 13px !important; margin: 0 !important; }
+#sidebar .calRow .dot{ width: 7px !important; height: 7px !important; border-radius: 50% !important; }
+#sidebar .calNameBtn{
+  font-size: 11.5px !important; font-weight: 500 !important; color: var(--mui-text2) !important;
+  border: 0 !important; background: transparent !important; padding: 0 !important; min-height: 0 !important;
+  text-align: left !important; overflow: hidden !important; text-overflow: ellipsis !important; white-space: nowrap !important;
+  height: auto !important; line-height: 1.3 !important;
+}
+#sidebar .calRow small{ font-size: 9px !important; color: var(--mui-faint) !important; line-height: 1.2 !important; }
+#sidebar .calEdit{
+  width: 16px !important; min-width: 16px !important; height: 20px !important; min-height: 20px !important;
+  border: 0 !important; background: transparent !important; padding: 0 !important;
+  font-size: 11px !important; color: var(--mui-faint) !important; line-height: 1 !important;
+}
+#sidebar .calEdit:hover{ background: var(--mui-soft) !important; color: var(--mui-text2) !important; }
+#sidebar .calRow.calendarFocused{ background: var(--mui-primary-soft) !important; box-shadow: inset 2px 0 0 var(--mui-primary) !important; }
+#sidebar .calRow.calendarFocused .calNameBtn{ color: var(--mui-primary-ink) !important; font-weight: 600 !important; }
+
+/* 월 공통 토글 */
+#sidebar .monthCommonToggleHome{ padding: 1px 2px 3px !important; }
+#sidebar #monthCommonToggleLabel{
+  font-size: 9.5px !important; color: var(--mui-muted) !important; padding: 1px 2px !important; gap: 4px !important;
+}
+
+/* 사이드바 하위 묶음(반복/고정, 납부, 시간날때, 구매) */
+#sidebar .sidebarCalGroup{
+  border: 0 !important; border-radius: 0 !important; background: transparent !important; margin: 0 !important; overflow: visible !important;
+}
+#sidebar .sidebarCalGroupToolbar{ padding: 0 !important; margin: 0 !important; }
+#sidebar .sidebarCalGroupHead,
+#sidebar .fixedGroupHead{
+  min-height: 25px !important; height: auto !important;
+  padding: 2px 2px !important;
+  border: 0 !important; border-bottom: 1px solid #f3f4f6 !important; border-radius: 0 !important;
+  background: transparent !important;
+  font-size: 10.5px !important; color: var(--mui-text2) !important;
+}
+#sidebar .sidebarCalGroupHead:hover,
+#sidebar .fixedGroupHead:hover{ background: var(--mui-soft) !important; }
+#sidebar .sidebarCalGroupTitle{ font-size: 11px !important; font-weight: 500 !important; gap: 4px !important; }
+#sidebar .sidebarCalGroupTitle .dot{ width: 6px !important; height: 6px !important; }
+#sidebar .sidebarCalGroupMeta,
+#sidebar .fixedGroupMeta{ font-size: 9px !important; color: var(--mui-faint) !important; font-weight: 500 !important; }
+#sidebar .fixedGroupHead em{ font-size: 8.5px !important; color: var(--mui-faint) !important; font-style: normal !important; font-weight: 400 !important; }
+#sidebar .fixedGroup{ margin: 0 !important; }
+#sidebar .fixedGroupBody{ padding: 0 0 2px 4px !important; }
+
+#sidebar .fixed,
+#sidebar .flexibleItem,
+#sidebar .paymentRow,
+#sidebar .paymentSidebarItem,
+#sidebar .purchaseRow,
+#sidebar .diaryArchiveRow{
+  border-left-width: 2px !important;
+  border-left-style: solid !important;
+  min-height: 26px !important;
+  padding: 1px 2px !important;
+  transition: background-color .12s ease;
+}
+#sidebar .fixed{ display: flex !important; align-items: stretch !important; padding: 0 !important; }
+#sidebar .fixed:hover,
+#sidebar .purchaseRow:hover,
+#sidebar .paymentRow:hover,
+#sidebar .ddayRow:hover,
+#sidebar .flexibleItem:hover{ background: var(--mui-soft) !important; }
+#sidebar .fixed:active,
+#sidebar .purchaseRow:active,
+#sidebar .paymentRow:active,
+#sidebar .ddayRow:active{ background: var(--mui-primary-soft) !important; }
+#sidebar .recurringInspectBtn{
+  padding: 2px 4px !important; min-height: 26px !important; border: 0 !important; background: transparent !important; border-radius: 0 !important;
+  display: grid !important; grid-template-columns: minmax(0,1fr) auto !important; align-items: center !important; gap: 0 4px !important; text-align: left !important;
+}
+#sidebar .recurringInspectBtn b{
+  grid-column: 1 !important; font-size: 11px !important; font-weight: 500 !important; line-height: 1.25 !important;
+  white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important;
+}
+#sidebar .recurringInspectBtn small{ display: none !important; }
+#sidebar .monthProgress{
+  grid-column: 2 !important; grid-row: 1 !important;
+  font-size: 8.5px !important; color: var(--mui-faint) !important; white-space: nowrap !important;
+  padding: 0 !important; margin: 0 !important; background: transparent !important; border: 0 !important;
+}
+#sidebar .recurringEditBtn{
+  flex: 0 0 22px !important; width: 22px !important; border: 0 !important; border-left: 1px solid #f3f4f6 !important;
+  background: transparent !important; color: var(--mui-faint) !important; font-size: 10px !important; padding: 0 !important; border-radius: 0 !important;
+}
+
+/* 구매목록 행: 체크 · 이름 · 상태(기한) */
+#sidebar .purchaseRow{
+  display: grid !important; grid-template-columns: 12px 16px minmax(0,1fr) !important;
+  align-items: center !important; column-gap: 3px !important;
+}
+#sidebar .purchaseDragHandle{ width: 12px !important; font-size: 9px !important; color: #c5cbd3 !important; cursor: grab; }
+#sidebar .purchaseCheck{ width: 16px !important; min-width: 16px !important; padding: 0 !important; border: 0 !important; background: transparent !important; font-size: 12px !important; min-height: 0 !important; color: var(--mui-muted) !important; height: 22px !important; }
+#sidebar .purchaseOpen{
+  display: grid !important; grid-template-columns: minmax(0,1fr) auto !important; align-items: center !important; gap: 4px !important;
+  border: 0 !important; background: transparent !important; padding: 2px 0 !important; min-height: 24px !important; height: auto !important;
+  text-align: left !important; border-radius: 0 !important;
+}
+#sidebar .purchaseOpen span{ font-size: 11px !important; font-weight: 500 !important; color: var(--mui-text2) !important; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#sidebar .purchaseOpen small{ font-size: 9px !important; color: var(--mui-faint) !important; white-space: nowrap !important; }
+#sidebar .purchaseCompletedSection{ border: 0 !important; margin: 0 !important; padding: 0 !important; }
+#sidebar .purchaseCompletedToggle{
+  min-height: 24px !important; padding: 2px 2px !important; width: 100% !important;
+  border: 0 !important; border-top: 1px solid var(--mui-line) !important; border-radius: 0 !important; background: transparent !important;
+  font-size: 9.5px !important; color: var(--mui-muted) !important; display: flex !important; justify-content: space-between !important; align-items: center !important;
+}
+#sidebar .purchaseCompletedToggle small{ font-size: 9px !important; color: var(--mui-faint) !important; }
+
+/* 납부 행: 체크 · 제목 · 날짜/상태 */
+#sidebar .paymentRow{ display: grid !important; grid-template-columns: 16px minmax(0,1fr) !important; align-items: center !important; column-gap: 3px !important; }
+#sidebar .paymentCheck{ width: 16px !important; min-width: 16px !important; padding: 0 !important; border: 0 !important; background: transparent !important; font-size: 12px !important; min-height: 0 !important; height: 22px !important; color: var(--mui-muted) !important; }
+#sidebar .paymentOpen{
+  display: grid !important; grid-template-columns: minmax(0,1fr) auto !important; align-items: center !important; gap: 4px !important;
+  border: 0 !important; background: transparent !important; padding: 2px 0 !important; min-height: 24px !important; height: auto !important; text-align: left !important; border-radius: 0 !important;
+}
+#sidebar .paymentOpen b{ font-size: 11px !important; font-weight: 500 !important; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#sidebar .paymentOpen small{ font-size: 9px !important; color: var(--mui-faint) !important; white-space: nowrap !important; }
+#paymentPendingOpen.paymentPendingShortcut{
+  display: flex !important; align-items: center !important; gap: 5px !important;
+  width: 100% !important; padding: 2px 2px !important; margin: 0 0 2px !important;
+  border: 0 !important; border-bottom: 1px solid #f3f4f6 !important; border-radius: 0 !important;
+  background: transparent !important; color: var(--mui-text2) !important; text-align: left !important;
+  font-size: 10.5px !important; font-weight: 500 !important; min-height: 26px !important;
+}
+#paymentPendingOpen .paymentPendingCount{ font-size: 9.5px !important; color: var(--mui-faint) !important; }
+#paymentPendingOpen .paymentPendingCount.hasPending{
+  color: var(--mui-primary-ink) !important; background: var(--mui-primary-soft) !important; border-radius: 4px !important;
+  padding: 0 5px !important; line-height: 1.5 !important; font-weight: 600 !important;
+}
+
+/* 반복/고정 업무 행 · 종료된 납부일정 접힘 상자도 플랫하게 */
+#sidebar .fixed{
+  border-top: 0 !important; border-right: 0 !important;
+  border-bottom: 1px solid #f3f4f6 !important;
+  border-left-width: 2px !important; border-left-style: solid !important;
+  border-radius: 0 !important; background: transparent !important; margin: 0 !important; box-shadow: none !important;
+}
+#sidebar .fixed:last-child{ border-bottom: 0 !important; }
+#sidebar .archivedPaymentPanel{
+  border: 0 !important; border-top: 1px solid var(--mui-line) !important; border-radius: 0 !important;
+  padding: 0 !important; margin: 3px 0 0 !important; background: transparent !important;
+}
+#sidebar .archivedPaymentPanel > summary{ font-size: 10px !important; font-weight: 600 !important; color: var(--mui-text2) !important; padding: 3px 2px !important; cursor: pointer !important; }
+
+/* 두 단계 납부 행(전달·납부 체크 + 제목/날짜) */
+#sidebar .paymentRow{ grid-template-columns: auto minmax(0,1fr) !important; }
+#sidebar .paymentStageControls{ display: inline-flex !important; align-items: center !important; gap: 3px !important; }
+#sidebar .paymentStageControls label{ display: inline-flex !important; align-items: center !important; gap: 1px !important; font-size: 8px !important; color: var(--mui-muted) !important; margin: 0 !important; }
+#sidebar .paymentStageControls input{ width: 11px !important; height: 11px !important; margin: 0 !important; }
+
+/* D-Day 행: 이름 · 날짜 · D-day · ✎ */
+#sidebar .ddayTabs{ display: flex !important; gap: 2px !important; margin: 0 0 2px !important; }
+#sidebar .ddayTab{
+  flex: 1 !important; min-height: 22px !important; padding: 1px 4px !important;
+  border: 1px solid var(--mui-line) !important; border-radius: 5px !important; background: #fff !important;
+  font-size: 9.5px !important; color: var(--mui-muted) !important;
+}
+#sidebar .ddayTab.on{ background: var(--mui-primary-soft) !important; border-color: #c3dcff !important; color: var(--mui-primary-ink) !important; font-weight: 600 !important; }
+#sidebar .ddayTab span{ font-size: 9px !important; }
+#sidebar .ddayEntries{ padding: 0 !important; }
+#sidebar .ddayRow{
+  display: flex !important; align-items: center !important; justify-content: space-between !important; gap: 4px !important;
+  min-height: 26px !important; padding: 1px 2px !important;
+}
+#sidebar .ddayInfo{
+  display: flex !important; flex-direction: row !important; align-items: baseline !important; gap: 4px !important;
+  min-width: 0 !important; flex: 1 1 auto !important; overflow: hidden !important;
+  font-size: 11px !important; font-weight: 500 !important; color: var(--mui-text2) !important;
+  white-space: nowrap !important;
+}
+#sidebar .ddayInfo small{ font-size: 9px !important; color: var(--mui-faint) !important; flex: 0 0 auto !important; }
+#sidebar .ddayActions{ display: flex !important; align-items: center !important; gap: 2px !important; flex: 0 0 auto !important; }
+#sidebar .ddayActions b{
+  font-size: 9.5px !important; font-weight: 600 !important; color: var(--mui-primary-ink) !important;
+  background: var(--mui-primary-soft) !important; border-radius: 4px !important; padding: 1px 4px !important; white-space: nowrap !important;
+}
+#sidebar .ddayEditBtn{
+  width: 18px !important; min-width: 18px !important; height: 18px !important; min-height: 18px !important;
+  padding: 0 !important; border: 0 !important; background: transparent !important; color: var(--mui-faint) !important; font-size: 10px !important;
+}
+
+/* 다이어리 */
+#sidebar .diaryMonthFilter{ min-height: 26px !important; font-size: 10.5px !important; padding: 3px 5px !important; border: 1px solid var(--mui-line) !important; }
+#sidebar .diaryArchiveRow{ padding: 2px 2px !important; font-size: 10.5px !important; min-height: 26px !important; }
+
+/* 사이드바 빈 목록 · 안내 */
+#sidebar .fixedListEmpty, #sidebar .sidebarEmpty{ font-size: 10px !important; color: var(--mui-faint) !important; padding: 3px 2px !important; }
+
+/* ---------- 4. 메인 공통 ---------- */
+html body main#main{ background: var(--mui-bg) !important; overflow-x: hidden !important; }
+html body #main.laneView{ overflow-x: hidden !important; }
+
+/* ---------- 5. PC 주간 레인 보드 ---------- */
+html body #main.laneView{ background: #fff !important; }
+html body .scheduleBoard{ background: #fff !important; width: 100% !important; max-width: none !important; }
+html body .scheduleDateGrid{
+  background: rgba(255,255,255,.94) !important;
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--mui-line) !important;
+  position: sticky !important;
+  top: 0 !important;
+  z-index: 12 !important;
+}
+html body .scheduleDateCorner{
+  height: 34px !important;
+  background: rgba(255,255,255,.94) !important;
+  border-right: 1px solid var(--mui-line) !important;
+  color: #b0b8c1 !important;
+  font-size: 8px !important;
+  padding-bottom: 4px !important;
+}
+html body .scheduleDateHead{
+  height: 34px !important;
+  padding: 2px 2px !important;
+  border-right: 1px solid var(--mui-line) !important;
+  background: rgba(255,255,255,.94) !important;
+  color: var(--mui-text2) !important;
+}
+html body .scheduleDateHead.today{ background: var(--mui-primary-soft) !important; }
+html body .scheduleDateHead.today .dateNum{ color: var(--mui-primary-ink) !important; }
+html body .scheduleDateHead.sunday, html body .scheduleDateHead.holiday{ color: var(--mui-red-ink) !important; }
+html body .scheduleDateHead.saturday{ color: var(--mui-primary-ink) !important; }
+html body .scheduleDateHead .dayTopLine{ gap: 2px !important; }
+html body .scheduleDateHead .dateNum{ font-size: 13px !important; font-weight: 700 !important; line-height: 1.1 !important; letter-spacing: -.03em !important; }
+html body .scheduleDateHead .weekdayLabel{ font-size: 9px !important; font-weight: 500 !important; color: var(--mui-muted) !important; }
+html body .scheduleDateHead .holidayName{ font-size: 8px !important; height: 10px !important; line-height: 10px !important; min-height: 10px !important; color: var(--mui-red-ink) !important; }
+html body .selectedDdayMarker{
+  font-size: 8px !important; font-weight: 600 !important; line-height: 1.4 !important;
+  padding: 0 3px !important; border-radius: 4px !important;
+  background: var(--mui-primary-soft) !important; color: var(--mui-primary-ink) !important;
+}
+html body .scheduleDateHead .diaryBtn,
+html body .scheduleDateHead .ttDateClock{
+  width: 17px !important; height: 17px !important; min-width: 17px !important; min-height: 17px !important;
+  padding: 0 !important; border: 0 !important; background: transparent !important;
+  font-size: 10px !important; border-radius: 4px !important; line-height: 1 !important;
+}
+html body .scheduleDateHead .ttDateClock:hover,
+html body .scheduleDateHead .diaryBtn:hover{ background: rgba(17,24,39,.06) !important; }
+html body #main.laneView .scheduleDateHead .weekdayWidthHandle{
+  right: 0 !important; width: 6px !important;
+}
+
+html body #main.laneView .scheduleLane{ background: #fff !important; grid-template-rows: auto 4px !important; }
+html body #main.laneView .scheduleLaneSide{
+  padding: 0 !important;
+  display: block !important;
+  overflow: hidden !important;
+  background: #fff !important;
+  border-right: 1px solid var(--mui-line) !important;
+  border-bottom: 1px solid var(--mui-line) !important;
+  border-left: 2px solid var(--lane-color, #eceef1) !important;
+}
+html body #main.laneView .scheduleDateGrid{
+  grid-template-rows: 34px !important;
+  height: 34px !important; min-height: 34px !important; max-height: 34px !important;
+  border-bottom: 1px solid var(--mui-line) !important;
+}
+html body #main.laneView .scheduleDateGrid > .scheduleDateCorner,
+html body #main.laneView .scheduleDateGrid > .scheduleDateHead{
+  height: 34px !important; min-height: 34px !important; max-height: 34px !important;
+  border-bottom: 0 !important;
+}
+html body #main.laneView .scheduleDateGrid > .scheduleDateCorner{ height: 34px !important; }
+html body #main.laneView .scheduleDateHead .dayTopLine.compactDateTop{ height: 30px !important; min-height: 30px !important; }
+html body #main.laneView .scheduleLaneToggle{
+  padding: 4px 5px !important;
+  gap: 3px !important;
+  align-items: flex-start !important;
+  justify-content: flex-start !important;
+  text-align: left !important;
+  border-radius: 0 !important;
+}
+html body #main.laneView .scheduleLaneToggle:hover{ background: var(--mui-soft) !important; }
+html body #main.laneView .scheduleLaneToggle:active{ background: var(--mui-primary-soft) !important; }
+html body #main.laneView .scheduleLaneName{ align-items: flex-start !important; justify-content: flex-start !important; width: 100% !important; }
+html body #main.laneView .scheduleLaneToggle b{
+  display: block !important;
+  width: 100% !important; max-width: 100% !important; max-height: none !important;
+  font-size: 10.5px !important; font-weight: 600 !important; line-height: 1.25 !important;
+  letter-spacing: -.02em !important; color: var(--mui-text) !important;
+  white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important;
+  text-align: left !important;
+}
+html body #main.laneView .scheduleLaneToggle small{ display: block !important; font-size: 8px !important; color: var(--mui-faint) !important; line-height: 1.2 !important; white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important; }
+html body #main.laneView .scheduleLaneDot{ width: 6px !important; height: 6px !important; }
+html body #main.laneView .scheduleLaneArrow{ font-size: 8px !important; color: var(--mui-faint) !important; }
+html body #main.laneView .scheduleLaneGrid{ border-bottom: 1px solid var(--mui-line) !important; }
+html body #main.laneView .scheduleLaneCell{
+  border-right: 1px solid var(--mui-line) !important;
+  padding: 2px 3px !important;
+  background: #fff !important;
+}
+html body #main.laneView .scheduleLaneCell:last-child{ border-right: 0 !important; }
+html body #main.laneView .scheduleLaneCell:hover{ background: #fbfcfd !important; }
+html body .laneHeightResizer{
+  background: transparent !important; height: 4px !important; opacity: .55 !important;
+  border-bottom: 1px solid var(--mui-line) !important;
+}
+html body .laneHeightResizer:hover{ background: var(--mui-primary-soft) !important; }
+html body .scheduleSummaryGrid{
+  background: #fff !important;
+  border-bottom: 1px solid var(--mui-line) !important;
+}
+html body .scheduleSummaryLabel{
+  background: #fff !important;
+  border-right: 1px solid var(--mui-line) !important;
+  color: var(--mui-faint) !important;
+}
+html body .scheduleSummaryCell{
+  min-height: 20px !important;
+  padding: 2px 3px !important;
+  border-right: 1px solid var(--mui-line) !important;
+  font-size: 8.5px !important;
+  color: var(--mui-muted) !important;
+}
+html body .scheduleSummaryCell .ok{ color: var(--mui-muted) !important; font-weight: 500 !important; }
+html body .scheduleSummaryCell .over{ color: var(--mui-red-ink) !important; }
+
+/* ---------- 6. 일정 아이템 (플랫 리스트 칩) ---------- */
+html body .item{
+  border: 1px solid var(--mui-line) !important;
+  border-left: 2px solid var(--item-color, #c5cbd3) !important;
+  border-radius: 6px !important;
+  background: color-mix(in srgb, var(--item-color, #ffffff) 8%, #ffffff) !important;
+  box-shadow: none !important;
+  padding: 1px 4px !important;
+  margin: 1px 0 !important;
+  min-height: 20px !important;
+  transition: background-color .1s ease, transform .06s ease;
+}
+html body .item:hover{ background: color-mix(in srgb, var(--item-color, #ffffff) 14%, #ffffff) !important; }
+html body .item:active{ background: color-mix(in srgb, var(--item-color, #ffffff) 20%, #ffffff) !important; transform: scale(.995); }
+html body .itemRow{ display: flex !important; align-items: center !important; gap: 3px !important; min-height: 16px !important; }
+html body .itemTitle{
+  font-size: 11px !important; line-height: 16px !important; font-weight: 500 !important;
+  color: var(--mui-text2) !important; letter-spacing: -.02em !important;
+}
+html body .durationPrefix{ font-weight: 600 !important; color: var(--mui-text) !important; margin-right: 2px !important; }
+html body .dragHandle{ font-size: 8px !important; color: #b0b8c1 !important; width: 7px !important; overflow: hidden !important; letter-spacing: -2px !important; }
+html body .todoCheck{ font-size: 12px !important; padding: 0 1px !important; border: 0 !important; background: transparent !important; min-height: 0 !important; line-height: 1 !important; color: var(--mui-muted) !important; }
+html body .importanceBtn{
+  font-size: 10px !important; width: 12px !important; min-width: 12px !important; height: 14px !important; min-height: 14px !important;
+  padding: 0 !important; border: 0 !important; background: transparent !important; color: var(--mui-amber) !important; line-height: 1 !important;
+}
+html body .repeatMark{ font-size: 9px !important; margin-left: 2px !important; color: var(--mui-faint) !important; opacity: .9 !important; }
+html body .carryBadge{ font-size: 8px !important; }
+html body .checklistToggle{
+  font-size: 8.5px !important; padding: 0 2px !important; min-height: 15px !important; height: 15px !important;
+  border: 1px solid var(--mui-line) !important; border-radius: 3px !important; background: #fff !important; color: var(--mui-muted) !important;
+}
+html body .inlineMeta{ font-size: 9px !important; font-weight: 600 !important; color: var(--mui-amber-ink) !important; white-space: nowrap !important; }
+html body .skipBadge{ font-size: 8px !important; padding: 0 3px !important; border-radius: 3px !important; background: var(--mui-fill) !important; color: var(--mui-muted) !important; }
+html body .item.done{ opacity: .5 !important; }
+html body .item.done .itemTitle{ color: var(--mui-faint) !important; }
+html body .item.skipped{ opacity: .55 !important; }
+html body .item.recurringItem .itemTitle{ color: var(--mui-purple-ink) !important; }
+html body .item.paymentItem .itemTitle{ color: var(--mui-amber-ink) !important; }
+html body .item.manualPlacedItem .itemTitle{ color: var(--mui-amber-ink) !important; }
+html body .item.flexiblePlacedItem .itemTitle{ color: #0d7486 !important; }
+html body .item.importantItem, html body .item:has(.importanceBtn.on){
+  background: color-mix(in srgb, var(--mui-amber) 12%, #ffffff) !important;
+  border-left-color: var(--mui-amber) !important;
+}
+
+/* 그룹 헤더(일/주/월 공통) */
+html body .group{ margin-bottom: 6px !important; }
+html body .groupHead, html body .calendarTreeGroup > .groupHead{
+  background: transparent !important;
+  border: 0 !important;
+  border-bottom: 1px solid var(--mui-line) !important;
+  border-radius: 0 !important;
+  padding: 3px 3px !important;
+  font-size: 10.5px !important;
+  font-weight: 600 !important;
+  color: var(--mui-text2) !important;
+}
+html body .dayCalToggle{ min-height: 22px !important; padding: 2px 4px !important; font-size: 10px !important; font-weight: 600 !important; border: 0 !important; background: transparent !important; }
+html body .dayCalHeadRight{ font-size: 9px !important; color: var(--mui-muted) !important; }
+html body .subCalHead{ background: transparent !important; border: 0 !important; border-bottom: 1px solid var(--mui-line) !important; padding: 2px 4px !important; font-size: 10px !important; }
+html body .dayTotal{ font-size: 9px !important; color: var(--mui-muted) !important; border-top: 1px solid var(--mui-line) !important; padding: 2px 3px !important; margin-top: 2px !important; }
+html body .dayHead{ padding: 4px 4px !important; border-bottom: 1px solid var(--mui-line) !important; background: #fff !important; }
+html body .dayHead.today{ background: var(--mui-primary-soft) !important; }
+html body .dateNum{ font-size: 16px !important; font-weight: 700 !important; }
+html body .dayCol{ border-right: 1px solid var(--mui-line) !important; }
+html body .dayBody{ padding: 4px !important; }
+html body .daySingle{ padding: 8px 10px !important; max-width: none !important; }
+
+/* ---------- 7. 목록 보기 ---------- */
+html body #main.listView{
+  padding: 4px 14px 30px !important;
+  max-width: 980px !important;
+  margin: 0 !important;
+  background: #fff !important;
+  position: relative !important;
+}
+html body #main.listView .calendarFocusHeader{
+  border: 1px solid var(--mui-line) !important;
+  border-left: 3px solid var(--mui-primary) !important;
+  border-radius: var(--mui-radius) !important;
+  background: #fff !important;
+  padding: 6px 8px !important;
+  margin-bottom: 4px !important;
+}
+html body #main.listView .calendarFocusHeader b{ font-size: 13px !important; }
+html body #main.listView .calendarFocusHeader small{ font-size: 10px !important; color: var(--mui-muted) !important; }
+html body #main.listView .calendarFocusFixed,
+html body #main.listView .focusFixedItem{ border: 0 !important; border-radius: 0 !important; background: transparent !important; padding: 2px 0 !important; margin: 0 !important; }
+html body .listDate{
+  display: flex !important; align-items: center !important; gap: 4px !important;
+  margin: 9px 0 0 !important; padding: 3px 0 2px !important;
+  border-bottom: 1px solid var(--mui-line) !important;
+  font-size: 11px !important; font-weight: 700 !important; color: var(--mui-text) !important;
+  background: rgba(255,255,255,.94) !important;
+  position: sticky !important; top: 0 !important; z-index: 4 !important;
+}
+html body .listDate.holiday{ color: var(--mui-red-ink) !important; }
+html body #main.listView .item{
+  margin: 0 !important;
+  border: 0 !important;
+  border-bottom: 1px solid #f3f4f6 !important;
+  border-left: 2px solid var(--item-color, #e5e8ec) !important;
+  border-radius: 0 !important;
+  background: #fff !important;
+  padding: 2px 4px 2px 5px !important;
+  min-height: 25px !important;
+}
+html body #main.listView .item:active{ background: var(--mui-primary-soft) !important; }
+html body #main.listView .itemRow{ min-height: 19px !important; }
+html body #main.listView .itemTitle{ font-size: 11.5px !important; line-height: 19px !important; }
+html body #main.listView .calendarFocusHeader,
+html body #main.listView .calendarFocusFixed{ margin-bottom: 4px !important; }
+html body #main.listView.empty, html body #main .empty{ font-size: 11.5px !important; color: var(--mui-faint) !important; padding: 12px !important; }
+
+/* ---------- 8. 월간 보기 ---------- */
+html body #main.month, html body .month{
+  background: #fff !important;
+  gap: 0 !important;
+  border-top: 1px solid var(--mui-line) !important;
+}
+html body .month .weekdayHeader{
+  background: #fff !important;
+  border: 0 !important;
+  border-bottom: 1px solid var(--mui-line) !important;
+  border-right: 1px solid var(--mui-line) !important;
+  border-radius: 0 !important;
+  padding: 3px 0 !important;
+  font-size: 10px !important;
+  font-weight: 600 !important;
+  color: var(--mui-muted) !important;
+}
+html body .month .cell{
+  border: 0 !important;
+  border-right: 1px solid var(--mui-line) !important;
+  border-bottom: 1px solid var(--mui-line) !important;
+  border-radius: 0 !important;
+  background: #fff !important;
+  padding: 2px 3px !important;
+  min-height: 86px !important;
+}
+html body .month .cell.today{ background: color-mix(in srgb, var(--mui-primary) 5%, #fff) !important; }
+html body .month .cell.other{ background: #fbfcfd !important; }
+html body .month .mhead{ font-size: 10.5px !important; font-weight: 600 !important; margin-bottom: 2px !important; }
+html body .month .monthDateNumber{ font-size: 11px !important; }
+html body .month .cell.today .monthDateNumber{ color: var(--mui-primary-ink) !important; font-weight: 700 !important; }
+html body .month .item{
+  min-height: 17px !important; padding: 0 3px !important; margin: 1px 0 !important;
+  border-radius: 4px !important; border-left-width: 2px !important;
+}
+
+/* 목록 보기의 업무 묶음 요약 행(일업무 4/4 등)도 플랫 리스트 행으로 */
+html body #main.listView .dailySummaryBtn,
+html body #main.listView .wmGroupSummary{
+  display: flex !important; align-items: center !important; justify-content: space-between !important; gap: 6px !important;
+  width: 100% !important;
+  margin: 0 !important; padding: 2px 4px !important;
+  min-height: 25px !important;
+  border: 0 !important; border-bottom: 1px solid #f3f4f6 !important; border-radius: 0 !important;
+  background: #fff !important; box-shadow: none !important;
+  font-size: 11.5px !important; color: var(--mui-text2) !important; text-align: left !important;
+}
+html body #main.listView .dailySummaryBtn:active{ background: var(--mui-primary-soft) !important; }
+html body #main.listView .dailySummaryBtn .wmGroupNameBtn{
+  display: inline-flex !important; align-items: center !important; gap: 4px !important;
+  border: 0 !important; background: transparent !important; padding: 0 !important; min-height: 0 !important; height: auto !important;
+  font-size: 11.5px !important; font-weight: 600 !important; color: var(--mui-text2) !important;
+}
+html body #main.listView .dailySummaryBtn .wmGroupMark{ font-size: 10px !important; width: 12px !important; height: 12px !important; }
+html body .month .itemTitle{ font-size: 8.5px !important; line-height: 16px !important; }
+html body .month .item{ border-radius: 4px !important; }
+
+/* 다이얼로그 제목 + ⓘ 한 줄 */
+html body .mui-dialog-title-row{
+  display: flex !important; align-items: center !important; gap: 4px !important;
+  min-width: 0 !important; grid-column: 1 / -1 !important; margin: 0 !important;
+}
+html body .mui-dialog-title-row > h1,
+html body .mui-dialog-title-row > h2,
+html body .mui-dialog-title-row > h3{ margin: 0 !important; min-width: 0 !important; }
+html body #privacyLockDlg .mui-dialog-title-row{ justify-content: center !important; }
+html body .moreEventsBtn{
+  border: 1px solid var(--mui-line) !important; border-radius: 3px !important; background: #fff !important;
+  font-size: 8px !important; padding: 0 3px !important; color: var(--mui-muted) !important; min-height: 15px !important;
+}
+
+/* ---------- 9. 모바일 일간(기본) 화면 ---------- */
+html body #main.mobileScheduleView{ background: #fff !important; }
+html body .mobileWeekStripWrap{
+  background: rgba(255,255,255,.92) !important;
+  -webkit-backdrop-filter: blur(10px) saturate(1.4);
+  backdrop-filter: blur(10px) saturate(1.4);
+  border-bottom: 1px solid var(--mui-line) !important;
+  box-shadow: none !important;
+}
+html body .mobileWeekStrip{
+  padding: 2px 3px 1px !important;
+  gap: 1px !important;
+  grid-template-columns: repeat(var(--mobile-day-count), minmax(42px,1fr)) !important;
+}
+html body .mobileDayTab{
+  height: 46px !important;
+  min-height: 46px !important;
+  padding: 2px 1px 1px !important;
+  border: 0 !important;
+  border-bottom: 2px solid transparent !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  grid-template-rows: auto auto auto 4px !important;
+  gap: 0 !important;
+  transition: background-color .12s ease;
+}
+html body .mobileDayTab:hover{ background: var(--mui-soft) !important; }
+html body .mobileDayTab:active{ background: var(--mui-primary-soft) !important; }
+html body .mobileDayTab.selected{
+  background: transparent !important;
+  border-bottom: 2px solid var(--mui-primary) !important;
+  color: var(--mui-primary-ink) !important;
+}
+html body .mobileDayTab.today:not(.selected){ background: transparent !important; }
+html body .mobileDayTab.today b{ color: var(--mui-primary-ink) !important; }
+html body .mobileDayTab.selected b{ color: var(--mui-primary-ink) !important; }
+html body .mobileDayTab b{ font-size: 13.5px !important; line-height: 15px !important; font-weight: 600 !important; }
+html body .mobileDayDow{ font-size: 8.5px !important; font-weight: 500 !important; }
+html body .mobileDayTab small{ font-size: 7.5px !important; line-height: 9px !important; color: var(--mui-faint) !important; }
+html body .mobileDayDots{ height: 4px !important; gap: 1.5px !important; }
+html body .mobileDayDots i{ width: 3px !important; height: 3px !important; }
+html body .mobileDayTab.selected .mobileSelectedDday,
+html body .mobileDayTab .mobileSelectedDday{ font-size: 7px !important; }
+
+html body .mobileSelectedDayHead{
+  grid-template-columns: minmax(0,1fr) auto 24px 24px 24px !important;
+  align-items: center !important;
+  gap: 3px !important;
+  padding: 4px 8px !important;
+  min-height: 32px !important;
+  border-bottom: 1px solid var(--mui-line) !important;
+  background: rgba(255,255,255,.94) !important;
+  position: sticky !important;
+  top: 0 !important;
+  z-index: 14 !important;
+}
+html body .mobileSelectedDayHead > div{ gap: 4px !important; }
+html body .mobileSelectedDayHead > div > b{ font-size: 13px !important; font-weight: 700 !important; letter-spacing: -.02em !important; }
+html body .mobileSelectedDayHead > div > small{ font-size: 9.5px !important; }
+html body .mobileSelectedDday{ font-size: 8px !important; padding: 0 3px !important; border-radius: 4px !important; background: var(--mui-primary-soft) !important; color: var(--mui-primary-ink) !important; font-weight: 600 !important; }
+html body .mobileDayTotal{ font-size: 9.5px !important; color: var(--mui-muted) !important; }
+html body .mobileDiaryBtn,
+html body .mobileAddEvent{
+  width: 24px !important; height: 24px !important; min-width: 24px !important; min-height: 24px !important;
+  padding: 0 !important;
+  border: 1px solid var(--mui-line) !important;
+  border-radius: var(--mui-radius) !important;
+  background: #fff !important;
+  font-size: 13px !important;
+  line-height: 1 !important;
+}
+html body .mobileAddEvent{ color: var(--mui-primary) !important; font-size: 16px !important; }
+html body .mobileDiaryBtn.hasDiary{ background: var(--mui-primary-soft) !important; border-color: #c3dcff !important; }
+html body .mobileSelectedDayHead .ttDateClock{
+  width: 24px !important; height: 24px !important; min-width: 24px !important; min-height: 24px !important;
+  padding: 0 !important; border: 1px solid var(--mui-line) !important; border-radius: var(--mui-radius) !important;
+  background: #fff !important; font-size: 11px !important; line-height: 1 !important;
+}
+
+html body .mobileAgenda{ padding: 3px 6px 20px !important; gap: 0 !important; display: block !important; }
+html body .mobileAgendaSection{
+  margin: 0 !important;
+  border: 0 !important;
+  border-bottom: 1px solid var(--mui-line) !important;
+  border-left: 0 !important;
+  border-radius: 0 !important;
+  background: #fff !important;
+  overflow: visible !important;
+  box-shadow: none !important;
+}
+html body .mobileAgendaHead{
+  width: 100% !important;
+  min-height: 26px !important;
+  padding: 3px 3px !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: #fff !important;
+  grid-template-columns: minmax(0,1fr) auto 10px !important;
+  gap: 4px !important;
+  transition: background-color .12s ease;
+}
+html body .mobileAgendaHead:hover{ background: var(--mui-soft) !important; }
+html body .mobileAgendaHead:active{ background: var(--mui-primary-soft) !important; }
+html body .mobileAgendaHead > span{ gap: 5px !important; }
+html body .mobileAgendaHead > span i{ width: 6px !important; height: 6px !important; }
+html body .mobileAgendaHead b{ font-size: 11.5px !important; font-weight: 600 !important; color: var(--mui-text) !important; }
+html body .mobileAgendaHead small{ font-size: 9px !important; color: var(--mui-muted) !important; }
+html body .mobileAgendaHead em{ font-size: 9px !important; color: var(--mui-faint) !important; }
+html body .mobileAgendaBody{ padding: 0 0 4px 9px !important; display: grid !important; gap: 1px !important; }
+html body .mobileAgendaEmpty{ padding: 1px 2px 4px !important; color: #b0b8c1 !important; font-size: 9.5px !important; }
+html body .mobileSubLabel{ padding: 3px 2px 1px !important; font-size: 9px !important; color: var(--mui-muted) !important; border-bottom: 1px dashed var(--mui-line) !important; }
+html body .mobileScheduleView .item{
+  min-height: 24px !important;
+  padding: 2px 5px !important;
+  margin: 1px 0 !important;
+  border-left-width: 2px !important;
+  border-radius: 4px !important;
+}
+html body .mobileScheduleView .itemRow{ min-height: 17px !important; gap: 3px !important; }
+html body .mobileScheduleView .itemTitle{ font-size: 11px !important; line-height: 17px !important; }
+html body .mobileScheduleView .durationPrefix{ font-size: 9px !important; }
+html body .mobileScheduleView .repeatMark,
+html body .mobileScheduleView .carryBadge,
+html body .mobileScheduleView .checklistToggle{ font-size: 8px !important; }
+html body .mobileScheduleView .importanceBtn{ font-size: 11px !important; }
+html body .mobileScheduleView .inlineMeta{ font-size: 8.5px !important; }
+html body .mobileCalTag{ font-size: 8px !important; line-height: 13px !important; border-radius: 3px !important; }
+
+/* ---------- 10. 팝오버 · 다이얼로그 · 폼 ---------- */
+html body .eventPopover{
+  background: #fff !important;
+  border: 1px solid var(--mui-line) !important;
+  border-radius: var(--mui-radius-lg) !important;
+  box-shadow: none !important;
+  padding: 8px 10px !important;
+  font-size: 11.5px !important;
+}
+html body .eventPopoverHead b{ font-size: 12.5px !important; }
+html body .eventPopoverMeta{ font-size: 10px !important; color: var(--mui-muted) !important; }
+html body .eventPopoverActions button{ font-size: 11px !important; min-height: 26px !important; }
+
+html body dialog{
+  background: #fff !important;
+  border: 1px solid var(--mui-line) !important;
+  border-radius: var(--mui-radius-lg) !important;
+  box-shadow: none !important;
+  padding: 14px !important;
+  color: var(--mui-text) !important;
+  font-size: 12px !important;
+}
+html body dialog::backdrop{ background: rgba(17,24,39,.28) !important; }
+html body dialog h1, html body dialog h2, html body dialog h3{
+  font-size: 14px !important; font-weight: 700 !important; letter-spacing: -.02em !important;
+  color: var(--mui-text) !important; margin: 0 !important; line-height: 1.35 !important;
+}
+html body dialog form{ gap: 7px !important; }
+html body dialog label{ font-size: 10.5px !important; font-weight: 500 !important; color: var(--mui-muted) !important; gap: 2px !important; }
+html body dialog input:not([type="checkbox"]):not([type="radio"]),
+html body dialog select,
+html body dialog textarea{
+  font-size: 12px !important;
+  padding: 4px 7px !important;
+  min-height: 29px !important;
+  border: 1px solid var(--mui-line2) !important;
+  border-radius: var(--mui-radius) !important;
+  background: #fff !important;
+}
+html body dialog textarea{ padding: 5px 7px !important; }
+html body dialog button{
+  font-size: 11px !important; min-height: 28px !important; padding: 3px 10px !important;
+  border-radius: var(--mui-radius) !important;
+}
+html body dialog menu{
+  gap: 5px !important; padding: 6px 0 0 !important; margin: 2px 0 0 !important;
+  border-top: 1px solid var(--mui-line) !important;
+}
+html body dialog .row{ gap: 7px !important; }
+html body dialog .hint{ font-size: 10px !important; }
+html body dialog .check{ font-size: 10.5px !important; gap: 4px !important; }
+html body dialog .repeatBox,
+html body dialog .dataManage,
+html body dialog .checklistEditor,
+html body dialog .availabilityBlockFields,
+html body dialog .weekdayCapacityField,
+html body dialog .prepFields,
+html body dialog .scopeActions button{
+  background: #fff !important;
+  border: 1px solid var(--mui-line) !important;
+  border-radius: var(--mui-radius) !important;
+  box-shadow: none !important;
+  padding: 7px !important;
+  gap: 5px !important;
+}
+html body dialog .dataManage{ background: #fbfcfd !important; }
+html body dialog .scopeActions{ gap: 4px !important; }
+html body dialog .scopeActions button{ padding: 5px 7px !important; }
+html body dialog .scopeActions button b{ font-size: 11px !important; }
+html body dialog .scopeActions button small{ font-size: 9.5px !important; color: var(--mui-muted) !important; }
+html body dialog .settingsLine{ padding: 5px 0 !important; border-bottom: 1px solid var(--mui-line) !important; font-size: 11.5px !important; }
+html body dialog .weekdayChecks{ gap: 2px !important; }
+html body dialog .weekdayChecks label{ padding: 3px 1px !important; border-radius: 4px !important; font-size: 10px !important; }
+html body dialog .searchResults{ border: 1px solid var(--mui-line) !important; border-radius: var(--mui-radius) !important; max-height: 56vh !important; }
+html body dialog .searchResult{ padding: 5px 6px !important; border-bottom: 1px solid var(--mui-line) !important; font-size: 11.5px !important; }
+html body dialog .searchResult small{ font-size: 9.5px !important; }
+html body #eventPhotoSection{ border: 1px solid var(--mui-line) !important; border-radius: var(--mui-radius) !important; padding: 6px !important; background: #fff !important; }
+html body #eventPhotoSection b, html body #eventPhotoSection small{ font-size: 10px !important; }
+
+/* 이벤트 등록 등 큰 다이얼로그의 헤더 */
+html body .eventDialogTitleLine{ align-items: center !important; }
+html body .eventDialogTitleLine h3{ font-size: 14px !important; }
+html body .eventOccurrenceDate{ font-size: 10px !important; color: var(--mui-muted) !important; }
+html body .eventDoneWrap{ font-size: 10px !important; }
+html body .prepFields{ background: #fff !important; }
+html body .prepCustomHelp, html body .prepModeHint{ font-size: 9.5px !important; color: var(--mui-muted) !important; }
+
+/* 인증(로그인) 다이얼로그 */
+html body #authDlg{ width: min(360px, 94vw) !important; }
+html body #authDlg h3{ font-size: 14px !important; }
+html body #authDlg label{ font-size: 10.5px !important; }
+html body #authDlg .authActions{ gap: 4px !important; }
+html body #authDlg .authActions button{ font-size: 11px !important; min-height: 30px !important; }
+
+/* 설정 다이얼로그 */
+html body #settingsDlg{ width: min(460px, 94vw) !important; }
+html body #settingsDlg h3{ font-size: 15px !important; }
+html body #settingsDlg .settingsLine{ align-items: center !important; }
+html body #settingsDlg .settingsLine b{ font-size: 11px !important; }
+html body #settingsDlg .dataButtons{ gap: 4px !important; }
+html body #settingsDlg .dataButtons button{ min-width: 80px !important; font-size: 10.5px !important; }
+
+/* 검색 다이얼로그 */
+html body #searchDlg{ width: min(460px, 94vw) !important; }
+
+/* 준비계획 등 */
+html body .prepPlanTitleLine h3{ font-size: 14px !important; }
+html body .prepPlanSummary{ font-size: 10.5px !important; color: var(--mui-muted) !important; }
+html body .dialogX{ font-size: 16px !important; min-height: 24px !important; min-width: 24px !important; padding: 0 !important; border: 0 !important; background: transparent !important; }
+
+/* ---------- 11. 잠금(PIN) · 보안 설정 화면 v3 통일 ---------- */
+html body #privacyLockDlg{
+  background: #ffffff !important;
+  color: var(--mui-text) !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  padding: 0 !important;
+  font-family: 'Pretendard','Pretendard Variable','Noto Sans KR','Noto Sans CJK KR',-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Malgun Gothic',sans-serif !important;
+}
+html body #privacyLockDlg::backdrop{ background: #fff !important; }
+html body #privacyLockDlg[open]{ align-items: center !important; justify-content: center !important; display: flex !important; }
+html body #privacyLockDlg .privacyShell{
+  width: min(100% - 40px, 300px) !important; padding: 24px 0 !important; margin: auto !important; text-align: center !important;
+}
+html body #privacyLockDlg .privacyMark{
+  width: 40px !important; height: 40px !important; margin: 0 auto 10px !important;
+  border: 1px solid var(--mui-line) !important; border-radius: var(--mui-radius-lg) !important;
+  background: var(--mui-primary-soft) !important; color: var(--mui-primary-ink) !important;
+}
+html body #privacyLockDlg .privacyMark svg{ width: 21px !important; height: 21px !important; }
+html body #privacyLockDlg .privacyEyebrow{ font-size: 8.5px !important; letter-spacing: 1.6px !important; color: var(--mui-faint) !important; font-weight: 600 !important; }
+html body #privacyLockDlg #privacyTitle{ font-size: 16px !important; font-weight: 700 !important; letter-spacing: -.03em !important; margin: 5px 0 3px !important; color: var(--mui-text) !important; }
+html body #privacyLockDlg .privacySub{ font-size: 10.5px !important; color: var(--mui-faint) !important; margin: 0 0 14px !important; line-height: 1.5 !important; }
+html body #privacyLockDlg form{ gap: 7px !important; }
+html body #privacyLockDlg .privacyPINLabel{ font-size: 10.5px !important; color: var(--mui-muted) !important; }
+html body #privacyLockDlg .privacyPINArea{ height: 34px !important; }
+html body #privacyLockDlg .privacyPINArea:focus-within{ outline: 1px solid var(--mui-text) !important; border-radius: var(--mui-radius) !important; }
+html body #privacyLockDlg #privacyDots{ gap: 10px !important; }
+html body #privacyLockDlg #privacyDots i{ width: 8px !important; height: 8px !important; border: 1px solid #c5cbd3 !important; background: transparent !important; }
+html body #privacyLockDlg #privacyDots i.filled{ background: var(--mui-text) !important; border-color: var(--mui-text) !important; }
+html body #privacyLockDlg #privacyKeypad{ width: min(100%, 216px) !important; gap: 4px 6px !important; margin: 0 auto 4px !important; }
+html body #privacyLockDlg #privacyKeypad button{
+  height: 40px !important; min-height: 40px !important;
+  border: 1px solid var(--mui-line) !important; border-radius: var(--mui-radius) !important;
+  background: #fff !important; color: var(--mui-text) !important;
+  font-size: 16px !important; font-weight: 500 !important;
+}
+html body #privacyLockDlg #privacyKeypad button:hover{ background: var(--mui-soft) !important; }
+html body #privacyLockDlg #privacyKeypad button:active{ background: var(--mui-primary-soft) !important; }
+html body #privacyLockDlg .privacyPrimary,
+html body #privacySettingsDlg .privacyPrimary{
+  min-height: 38px !important; height: 38px !important;
+  border: 0 !important; border-radius: var(--mui-radius) !important;
+  background: var(--mui-primary) !important; color: #fff !important;
+  font-size: 12px !important; font-weight: 600 !important;
+}
+html body #privacyLockDlg .privacyLink,
+html body #privacySettingsDlg .privacyLink{
+  font-size: 10.5px !important; color: var(--mui-muted) !important;
+  padding: 4px !important; min-height: 24px !important;
+}
+html body #privacyLockDlg #privacyLockMessage,
+html body #privacySettingsDlg #privacySettingsMessage{ font-size: 10.5px !important; color: var(--mui-red-ink) !important; }
+html body #privacyLockDlg .privacyFoot{ margin-top: 14px !important; font-size: 8px !important; letter-spacing: .8px !important; color: #b0b8c1 !important; }
+html body #privacyLockDlg #privacyRecoveryPassword{ font-size: 12px !important; height: 34px !important; min-height: 34px !important; border-radius: var(--mui-radius) !important; }
+
+html body #privacySettingsDlg{
+  width: min(400px, calc(100% - 24px)) !important;
+  border-radius: var(--mui-radius-lg) !important;
+  border: 1px solid var(--mui-line) !important;
+  padding: 14px !important;
+  background: #fff !important;
+  color: var(--mui-text) !important;
+}
+html body #privacySettingsDlg .privacySettingsHead h2{ font-size: 15px !important; font-weight: 700 !important; margin: 2px 0 !important; }
+html body #privacySettingsDlg .privacySettingsHead p{ font-size: 10px !important; color: var(--mui-muted) !important; }
+html body #privacySettingsDlg .privacySettingsHead button{ font-size: 16px !important; min-height: 24px !important; padding: 0 4px !important; }
+html body #privacySettingsDlg .privacySettingsSection{
+  border: 1px solid var(--mui-line) !important;
+  border-radius: var(--mui-radius) !important;
+  padding: 8px !important;
+  gap: 6px !important;
+  background: #fff !important;
+}
+html body #privacySettingsDlg .privacySettingsSection h3{ font-size: 11.5px !important; font-weight: 600 !important; }
+html body #privacySettingsDlg .privacySettingsSection label{ font-size: 10.5px !important; color: var(--mui-muted) !important; }
+html body #privacySettingsDlg .privacySettingsSection input,
+html body #privacySettingsDlg .privacySettingsSection select{ font-size: 12px !important; min-height: 32px !important; border-radius: var(--mui-radius) !important; }
+html body #privacySettingsDlg .privacySettingsSection button:not(.privacyPrimary){
+  min-height: 30px !important; border-radius: var(--mui-radius) !important;
+  border: 1px solid var(--mui-line) !important; background: #fff !important; color: var(--mui-text2) !important; font-size: 10.5px !important;
+}
+html body #privacySettingsDlg .privacySettingsNote{ font-size: 9.5px !important; color: var(--mui-faint) !important; line-height: 1.5 !important; }
+html body #privacySettingsDlg .privacyWorkDays span{ border: 1px solid var(--mui-line) !important; border-radius: 4px !important; padding: 4px 0 !important; font-size: 10px !important; }
+html body #privacySettingsDlg .privacyWorkDays input:checked + span{ background: var(--mui-primary-soft) !important; color: var(--mui-primary-ink) !important; border-color: #c3dcff !important; }
+
+/* ---------- 12. 업무 메모 보드 · 시간표 (가벼운 플랫 통일) ---------- */
+html body #workMemoPanel{ background: #fff !important; }
+html body #workMemoPanel .wmBoardTop{
+  background: rgba(255,255,255,.92) !important;
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--mui-line) !important;
+  padding: 5px 8px !important;
+  gap: 5px !important;
+}
+html body #workMemoPanel .wmBoardTitle b{ font-size: 13px !important; }
+html body #workMemoPanel .wmBoardTitle small{ font-size: 9.5px !important; color: var(--mui-muted) !important; }
+html body #workMemoPanel .wmBoardToolbar{ gap: 3px !important; }
+html body #workMemoPanel .wmBoardToolbar button,
+html body #workMemoPanel .wmBoardToolbar input{ font-size: 10.5px !important; min-height: 24px !important; padding: 2px 6px !important; }
+html body #workMemoPanel .wmDayCard,
+html body #workMemoPanel .wmSection,
+html body #workMemoPanel .wmTask,
+html body #workMemoPanel .wmNoteSection textarea{
+  border: 1px solid var(--mui-line) !important;
+  border-radius: var(--mui-radius) !important;
+  background: #fff !important;
+  box-shadow: none !important;
+}
+html body #workMemoPanel .wmSectionTitle{ font-size: 11px !important; font-weight: 600 !important; }
+html body #workMemoPanel .wmTask{ font-size: 11px !important; padding: 2px 5px !important; }
+html body #workMemoPanel .wmDayHead{ font-size: 11px !important; }
+html body #workMemoPanel .wmInfo{ font-size: 9.5px !important; color: var(--mui-muted) !important; }
+
+html body #timetableDlg, html body .timetableDlg, html body .ttDialog{ border-radius: var(--mui-radius-lg) !important; background: #fff !important; }
+
+/* ---------- 13. 설명 숨김 + ⓘ 토글 UI ---------- */
+html body .mui-desc{
+  display: none !important;
+}
+html body .mui-desc-open .mui-desc,
+html body .mui-desc-open > .mui-desc{
+  display: block !important;
+}
+html body .mui-desc-open .mui-desc.mui-desc-inline{
+  display: inline !important;
+}
+html body .mui-info-btn{
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 15px !important; height: 15px !important;
+  min-width: 15px !important; min-height: 15px !important;
+  max-width: 15px !important; max-height: 15px !important;
+  padding: 0 !important;
+  margin: 0 0 0 4px !important;
+  border: 1px solid #c9d0d8 !important;
+  border-radius: 50% !important;
+  background: #fff !important;
+  color: var(--mui-muted) !important;
+  font-size: 9px !important;
+  font-weight: 700 !important;
+  line-height: 1 !important;
+  letter-spacing: 0 !important;
+  vertical-align: middle !important;
+  flex: 0 0 auto !important;
+  cursor: pointer !important;
+  transition: background-color .12s ease, color .12s ease, border-color .12s ease;
+}
+html body .mui-info-btn:hover{ background: var(--mui-soft) !important; color: var(--mui-text) !important; border-color: #aeb7c1 !important; }
+html body .mui-info-btn:active{ background: var(--mui-primary-soft) !important; color: var(--mui-primary-ink) !important; border-color: var(--mui-primary) !important; }
+html body .mui-info-btn[aria-expanded="true"]{
+  background: var(--mui-primary) !important; border-color: var(--mui-primary) !important; color: #fff !important;
+}
+html body #sidebar .mui-info-btn{ width: 14px !important; height: 14px !important; min-width: 14px !important; min-height: 14px !important; max-width: 14px !important; max-height: 14px !important; font-size: 8.5px !important; margin-left: 3px !important; }
+html body dialog .mui-info-btn{ margin-left: 5px !important; }
+html body .mui-listnote-bar{
+  display: flex !important; justify-content: flex-end !important; align-items: center !important;
+  margin: 0 !important; padding: 2px 0 0 !important;
+}
+html body #main.listView .listNote{ margin: 2px 0 4px !important; font-size: 10px !important; color: var(--mui-muted) !important; line-height: 1.45 !important; }
+html body .mui-desc-open .listNote{ display: block !important; }
+
+/* 열림 상태에서 설명 줄 스타일을 슬림하게 */
+html body #sidebar .sidebarSection.mui-desc-open .calReorderHint,
+html body #sidebar .sidebarSection.mui-desc-open > .hint{
+  display: block !important;
+  font-size: 9px !important;
+  line-height: 1.45 !important;
+  color: var(--mui-faint) !important;
+  padding: 2px 2px 3px !important;
+  margin: 0 !important;
+}
+html body dialog.mui-desc-open .hint,
+html body .mui-desc-open .hint{
+  font-size: 9.5px !important;
+  line-height: 1.5 !important;
+  color: var(--mui-muted) !important;
+  margin: 1px 0 3px !important;
+}
+html body #privacySettingsDlg.mui-desc-open .privacySettingsSection small,
+html body #privacySettingsDlg.mui-desc-open .privacySettingsNote{
+  display: block !important; font-size: 9.5px !important; color: var(--mui-muted) !important; line-height: 1.5 !important;
+}
+
+/* ---------- 14. 미세한 터치/클릭 피드백 ---------- */
+html body .calRow,
+html body .ddayRow,
+html body .purchaseRow,
+html body .paymentRow,
+html body .listView .item,
+html body .scheduleLaneCell,
+html body .month .cell,
+html body .mobileDayTab,
+html body .mobileAgendaHead{
+  -webkit-tap-highlight-color: transparent;
+}
+html body .month .cell:active{ background: var(--mui-primary-soft) !important; }
+
+/* ---------- 15. 반응형 보정 ---------- */
+@media(max-width:1180px) and (min-width:761px){
+  html body #main.laneView .scheduleLaneToggle b{ font-size: 10px !important; }
+  html body .scheduleDateHead .dateNum{ font-size: 12px !important; }
+}
+
+@media(max-width:760px){
+  html body{ font-size: 12px !important; }
+  :root{ --header-h: 114px !important; }
+  html body:not(.todayWorkPopup) > header.calendarHeader{
+    --toolbar-control-h: 24px !important;
+    grid-template-rows: 24px auto auto !important;
+    grid-template-areas: "brand badge save menu" "controls controls controls controls" "shortcuts shortcuts shortcuts shortcuts" !important;
+    gap: 2px 4px !important;
+    padding: 4px 6px !important;
+    min-height: 0 !important;
+    height: var(--header-h) !important;
+    align-content: center !important;
+  }
+  html body:not(.todayWorkPopup).hasHeaderGoals > header.calendarHeader{
+    grid-template-areas: "brand badge save menu" "controls controls controls controls" "shortcuts shortcuts shortcuts shortcuts" "goal goal goal goal" !important;
+    grid-template-rows: 24px auto auto 22px !important;
+    height: auto !important;
+    min-height: var(--header-h) !important;
+  }
+  html body:not(.todayWorkPopup) > header.calendarHeader .calendarControlSet{
+    flex-direction: column !important; gap: 2px !important; width: 100% !important; align-items: stretch !important;
+  }
+  html body:not(.todayWorkPopup) > header.calendarHeader .calendarDateRow,
+  html body:not(.todayWorkPopup) > header.calendarHeader .calendarViewRow{
+    justify-content: center !important; gap: 4px !important; min-height: var(--toolbar-control-h) !important;
+  }
+  html body:not(.todayWorkPopup) > header.calendarHeader #range{ font-size: 11px !important; }
+  html body:not(.todayWorkPopup) > header.calendarHeader .primaryViewBtn{
+    flex-basis: 26px !important; width: 26px !important; min-width: 26px !important; max-width: 26px !important;
+  }
+  html body:not(.todayWorkPopup) > header.calendarHeader #extraViewMenuToggle{ flex-basis: 20px !important; width: 20px !important; min-width: 20px !important; max-width: 20px !important; }
+  html body:not(.todayWorkPopup) > header.calendarHeader #workMemoOpenBtn{ min-width: 46px !important; }
+  html body:not(.todayWorkPopup) > header.calendarHeader #saveBadge{
+    grid-area: badge !important; width: 100% !important; min-width: 0 !important; max-width: none !important;
+    height: var(--toolbar-control-h) !important; min-height: var(--toolbar-control-h) !important; font-size: 9px !important; padding: 0 5px !important;
+  }
+  html body:not(.todayWorkPopup) > header.calendarHeader #manualSaveBtn{
+    grid-area: save !important; width: 26px !important; min-width: 26px !important; height: var(--toolbar-control-h) !important; min-height: var(--toolbar-control-h) !important;
+  }
+  html body:not(.todayWorkPopup) > header.calendarHeader #sidebarToggle{
+    grid-area: menu !important; width: 28px !important; min-width: 28px !important; height: var(--toolbar-control-h) !important; min-height: var(--toolbar-control-h) !important;
+  }
+  html body:not(.todayWorkPopup) > header.calendarHeader .calendarShortcutRow{ justify-content: center !important; gap: 3px !important; min-height: var(--toolbar-control-h) !important; }
+  html body:not(.todayWorkPopup) > header.calendarHeader .calendarShortcutRow > button,
+  html body:not(.todayWorkPopup) > header.calendarHeader .calendarShortcutRow > a{
+    flex: 0 0 28px !important; width: 28px !important; min-width: 28px !important; max-width: 28px !important;
+    height: var(--toolbar-control-h) !important; min-height: var(--toolbar-control-h) !important; max-height: var(--toolbar-control-h) !important;
+  }
+
+  html body > .layout aside#sidebar{
+    top: var(--header-h) !important;
+    width: min(84vw, 300px) !important;
+    padding: 6px 8px 16px !important;
+    border-right: 1px solid var(--mui-line) !important;
+  }
+  html body #main.listView{ padding: 3px 8px 26px !important; }
+  html body #main.listView .itemTitle{ font-size: 11px !important; }
+  html body #main.listView .listDate{ font-size: 10.5px !important; }
+  html body .mobileSelectedDayHead{ grid-template-columns: minmax(0,1fr) auto 24px 24px 24px !important; }
+  html body .month .cell{ min-height: 74px !important; padding: 2px !important; }
+  html body dialog{ padding: 12px !important; border-radius: var(--mui-radius-lg) !important; }
+  html body dialog input:not([type="checkbox"]):not([type="radio"]),
+  html body dialog select,
+  html body dialog textarea{ font-size: 16px !important; min-height: 34px !important; }
+  html body dialog button{ min-height: 32px !important; }
+  html body .eventPopover{ padding: 7px 8px !important; }
+}
+
+@media(max-width:390px){
+  :root{ --header-h: 112px !important; }
+  html body .mobileWeekStrip{ grid-template-columns: repeat(var(--mobile-day-count), minmax(40px,1fr)) !important; }
+  html body .mobileDayTab{ height: 44px !important; min-height: 44px !important; }
+  html body .mobileSelectedDayHead{ grid-template-columns: minmax(0,1fr) auto 22px 22px 22px !important; gap: 2px !important; padding: 3px 6px !important; }
+  html body .mobileDiaryBtn, html body .mobileAddEvent, html body .mobileSelectedDayHead .ttDateClock{ width: 22px !important; height: 22px !important; min-width: 22px !important; min-height: 22px !important; }
+  html body .mobileSelectedDayHead > div > b{ font-size: 12px !important; }
+}
+
+}
+
+</style>
+<script id="minimal-ui-shell">
+/* ==========================================================================
+   minimal-ui-shell : 설명·안내 문구 기본 숨김 + 작은 ⓘ 토글만 담당합니다.
+   - DOM의 텍스트·버튼은 하나도 지우거나 바꾸지 않습니다. (클래스 + 작은 ⓘ 버튼만 추가)
+   - 기존 앱 로직·이벤트·Firebase·저장 키·날짜 계산은 전혀 건드리지 않습니다.
+   ========================================================================== */
+(function () {
+  'use strict';
+  if (window.__minimalUiShell) return;
+  window.__minimalUiShell = true;
+
+  var DESC_SELECTOR = [
+    '.hint',
+    '.calReorderHint',
+    '.listNote',
+    '.eventPhotoStatus',
+    '.prepCustomHelp',
+    '.prepModeHint',
+    '.paymentPendingHint',
+    '.manualMergeHint',
+    '.wmGroupPopupHelp',
+    '.privacySettingsNote'
+  ].join(',');
+
+  function makeBtn(scope, label) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'mui-info-btn';
+    b.textContent = 'i';
+    b.title = label || '설명 보기';
+    b.setAttribute('aria-label', label || '설명 보기');
+    b.setAttribute('aria-expanded', 'false');
+    b.addEventListener('click', function (ev) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      var open = scope.classList.toggle('mui-desc-open');
+      b.setAttribute('aria-expanded', open ? 'true' : 'false');
+      b.title = open ? '설명 닫기' : (label || '설명 보기');
+    });
+    ['pointerdown', 'mousedown', 'touchstart'].forEach(function (t) {
+      b.addEventListener(t, function (ev) { ev.stopPropagation(); }, { passive: true });
+    });
+    return b;
+  }
+
+  function mark(el) {
+    if (!el || !el.classList || el.classList.contains('mui-desc')) return false;
+    el.classList.add('mui-desc');
+    return true;
+  }
+
+  function insertDialogBtn(dlg, btn) {
+    var h = dlg.querySelector('h1,h2,h3');
+    if (!h) {
+      var first = dlg.firstElementChild;
+      if (first) first.insertBefore(btn, first.firstChild);
+      else dlg.appendChild(btn);
+      return;
+    }
+    var p = h.parentElement;
+    if (!p) { dlg.insertBefore(btn, dlg.firstChild); return; }
+    var cs = getComputedStyle(p);
+    var isFlex = cs.display.indexOf('flex') >= 0;
+    if (isFlex) {
+      // 이미 제목줄이 가로 flex(예: .eventDialogTitleLine)이면 그 옆에 바로 붙인다.
+      h.insertAdjacentElement('afterend', btn);
+      return;
+    }
+    // 세로 그리드 폼·일반 블록이면 제목과 ⓘ를 한 줄 flex 행으로 감싼다.
+    var row = document.createElement('div');
+    row.className = 'mui-dialog-title-row';
+    p.insertBefore(row, h);
+    row.appendChild(h);
+    row.appendChild(btn);
+  }
+
+  function decorateDialogs() {
+    var dialogs = document.querySelectorAll('dialog');
+    for (var i = 0; i < dialogs.length; i++) {
+      var dlg = dialogs[i];
+      if (dlg.id === 'privacyLockDlg') {
+        var shell = dlg.querySelector(':scope > .privacyShell');
+        if (!shell) continue;
+        var subs = shell.querySelectorAll(':scope > .privacySub, :scope > .privacyFoot');
+        var anyLock = false;
+        for (var s = 0; s < subs.length; s++) { if (mark(subs[s])) anyLock = true; }
+        if (subs.length && !dlg.querySelector('.mui-info-btn')) {
+          insertDialogBtn(dlg, makeBtn(dlg, '잠금 화면 안내 보기'));
+        }
+        continue;
+      }
+      var sel = DESC_SELECTOR;
+      if (dlg.id === 'privacySettingsDlg') sel += ', .privacySettingsSection small';
+      var cands = dlg.querySelectorAll(sel);
+      var any = false;
+      for (var c = 0; c < cands.length; c++) { if (mark(cands[c])) any = true; }
+      if (cands.length && !dlg.querySelector('.mui-info-btn')) {
+        insertDialogBtn(dlg, makeBtn(dlg, '안내 보기'));
+      }
+    }
+  }
+
+  function decorateSidebar() {
+    var sb = document.getElementById('sidebar');
+    if (!sb) return;
+    var sections = sb.querySelectorAll(':scope > .sidebarSection');
+    for (var i = 0; i < sections.length; i++) {
+      var sec = sections[i];
+      var descs = sec.querySelectorAll(':scope > .hint, :scope > .calReorderHint');
+      if (!descs.length) continue;
+      for (var d = 0; d < descs.length; d++) mark(descs[d]);
+      if (sec.querySelector(':scope > .secHead .mui-info-btn')) continue;
+      var title = sec.querySelector(':scope > .secHead .secTitleWithGrip') || sec.querySelector(':scope > .secHead');
+      if (!title) continue;
+      var btn = makeBtn(sec, '메뉴 안내 보기');
+      var b = title.querySelector('b');
+      if (b) b.insertAdjacentElement('afterend', btn); else title.appendChild(btn);
+    }
+  }
+
+  function decorateList() {
+    var main = document.getElementById('main');
+    if (!main || !main.classList.contains('listView')) return;
+    var note = main.querySelector(':scope > .listNote');
+    if (!note) return;
+    mark(note);
+    if (!main.querySelector(':scope > .mui-listnote-bar')) {
+      var bar = document.createElement('div');
+      bar.className = 'mui-listnote-bar';
+      bar.appendChild(makeBtn(main, '목록 안내 보기'));
+      main.insertBefore(bar, note);
+    }
+  }
+
+  function decorateWorkMemo() {
+    var panel = document.getElementById('workMemoPanel');
+    if (!panel) return;
+    var hints = panel.querySelectorAll('.hint');
+    if (!hints.length) return;
+    for (var i = 0; i < hints.length; i++) mark(hints[i]);
+    if (panel.querySelector('.mui-info-btn')) return;
+    var host = panel.querySelector('.wmBoardTitle > div') || panel.querySelector('.wmBoardTitle');
+    if (!host) return;
+    var btn = makeBtn(panel, '업무 보드 안내 보기');
+    var b = host.querySelector('b');
+    if (b) b.insertAdjacentElement('afterend', btn); else host.appendChild(btn);
+  }
+
+  function decorate() {
+    try {
+      decorateDialogs();
+      decorateSidebar();
+      decorateList();
+      decorateWorkMemo();
+    } catch (err) {
+      // UI 장식 실패가 앱 동작을 막지 않도록 조용히 넘어갑니다.
+      console.warn('minimal-ui decorate skipped', err);
+    }
+  }
+
+  var scheduled = false;
+  function schedule() {
+    if (scheduled) return;
+    scheduled = true;
+    setTimeout(function () { scheduled = false; decorate(); }, 60);
+  }
+
+  function start() {
+    decorate();
+    var mo = new MutationObserver(function () { schedule(); });
+    mo.observe(document.body, { childList: true, subtree: true });
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+  else start();
+})();
+
+</script>
+<!-- minimal-ui-layer:end -->
 </body>
 </html>
