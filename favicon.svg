@@ -1,12 +1,96 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect x="6" y="10" width="52" height="48" rx="10" fill="#ffffff" stroke="#202124" stroke-width="4"/>
-  <path d="M6 22h52" stroke="#202124" stroke-width="4"/>
-  <rect x="6" y="10" width="52" height="14" rx="10" fill="#4f7cff"/>
-  <path d="M6 22h52" stroke="#202124" stroke-width="4"/>
-  <path d="M18 5v12M46 5v12" stroke="#202124" stroke-width="4" stroke-linecap="round"/>
-  <rect x="16" y="31" width="8" height="7" rx="2" fill="#4f7cff"/>
-  <rect x="28" y="31" width="8" height="7" rx="2" fill="#4f7cff"/>
-  <rect x="40" y="31" width="8" height="7" rx="2" fill="#4f7cff"/>
-  <rect x="16" y="42" width="8" height="7" rx="2" fill="#4f7cff"/>
-  <rect x="28" y="42" width="8" height="7" rx="2" fill="#4f7cff"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="sqBody" gradientUnits="userSpaceOnUse" x1="0" y1="120" x2="0" y2="414">
+      <stop offset="0" stop-color="#E6A865"/>
+      <stop offset="0.5" stop-color="#CE8341"/>
+      <stop offset="1" stop-color="#A65E2A"/>
+    </linearGradient>
+    <linearGradient id="sqDeep" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#CE8440"/>
+      <stop offset="1" stop-color="#9A5622"/>
+    </linearGradient>
+    <linearGradient id="sqBelly" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFF8EC"/>
+      <stop offset="1" stop-color="#FFE4BE"/>
+    </linearGradient>
+    <linearGradient id="acornCap" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#6E4424"/>
+      <stop offset="1" stop-color="#4A2B14"/>
+    </linearGradient>
+    <linearGradient id="acornNut" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFF3DC"/>
+      <stop offset="1" stop-color="#F4D2A0"/>
+    </linearGradient>
+    <radialGradient id="sqGloss" gradientUnits="userSpaceOnUse" cx="176" cy="206" r="215">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.34"/>
+      <stop offset="0.5" stop-color="#FFFFFF" stop-opacity="0.08"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="sqBlush">
+      <stop offset="0" stop-color="#FFDDB4" stop-opacity="0.55"/>
+      <stop offset="0.6" stop-color="#FFDDB4" stop-opacity="0.28"/>
+      <stop offset="1" stop-color="#FFDDB4" stop-opacity="0"/>
+    </radialGradient>
+    <clipPath id="sqClip">
+      <path d="M 300 392 C 392 398 446 340 440 248 C 434 164 378 112 306 122 C 268 128 246 158 260 186 C 272 210 306 206 322 184 C 340 160 374 176 376 228 C 378 292 344 340 288 350 Z"/>
+      <path d="M 118 350 C 118 286 166 250 226 250 C 292 250 330 292 330 348 C 330 392 292 414 224 414 C 156 414 118 392 118 350 Z"/>
+      <circle cx="186" cy="256" r="74"/>
+      <path d="M 150 202 Q 154 142 188 144 Q 216 148 220 206 Z"/>
+    </clipPath>
+    <filter id="sqShadow" x="-25%" y="-25%" width="150%" height="160%">
+      <feDropShadow dx="0" dy="12" stdDeviation="14" flood-color="#7A4A1E" flood-opacity="0.26"/>
+    </filter>
+    <filter id="acornShadow" x="-40%" y="-40%" width="180%" height="200%">
+      <feDropShadow dx="0" dy="5" stdDeviation="6" flood-color="#6B3D1E" flood-opacity="0.28"/>
+    </filter>
+  </defs>
+
+  <rect width="512" height="512" fill="#FFFFFF"/>
+  <g transform="translate(-14,-5)">
+  <!-- 폭신한 꼬리 (몸통 뒤에서 올라와 안쪽으로 말림) -->
+  <g filter="url(#sqShadow)">
+    <path d="M 300 392
+             C 392 398 446 340 440 248
+             C 434 164 378 112 306 122
+             C 268 128 246 158 260 186
+             C 272 210 306 206 322 184
+             C 340 160 374 176 376 228
+             C 378 292 344 340 288 350
+             Z" fill="url(#sqDeep)"/>
+    <!-- 몸통 -->
+    <path d="M 118 350
+             C 118 286 166 250 226 250
+             C 292 250 330 292 330 348
+             C 330 392 292 414 224 414
+             C 156 414 118 392 118 350
+             Z" fill="url(#sqBody)"/>
+    <!-- 머리 + 통통한 볼 -->
+    <circle cx="186" cy="256" r="74" fill="url(#sqBody)"/>
+    <!-- 귀 -->
+    <path d="M 150 202 Q 154 142 188 144 Q 216 148 220 206 Z" fill="url(#sqDeep)"/>
+  </g>
+  <!-- 실루엣 전체 광택 -->
+  <g clip-path="url(#sqClip)">
+    <rect x="60" y="90" width="420" height="360" fill="url(#sqGloss)"/>
+  </g>
+  <!-- 크림 배 -->
+  <ellipse cx="214" cy="352" rx="58" ry="44" fill="url(#sqBelly)"/>
+  <!-- 볼터치 (아주 옅은 크림) -->
+  <ellipse cx="196" cy="290" rx="27" ry="17" fill="url(#sqBlush)"/>
+  <!-- 눈 -->
+  <circle cx="162" cy="248" r="11" fill="#2B1A10"/>
+  <!-- 코 -->
+  <circle cx="120" cy="284" r="9" fill="#2B1A10"/>
+  <!-- 미소 -->
+  <path d="M 126 304 Q 140 316 156 306" fill="none" stroke="#6E3D1D" stroke-width="7" stroke-linecap="round"/>
+  <!-- 도토리 -->
+  <g filter="url(#acornShadow)">
+    <ellipse cx="150" cy="364" rx="31" ry="34" fill="url(#acornNut)"/>
+    <path d="M 117 356 Q 118 326 150 326 Q 182 326 183 356 Q 150 368 117 356 Z" fill="url(#acornCap)"/>
+    <rect x="146" y="312" width="9" height="18" rx="4.5" fill="#5A3419"/>
+  </g>
+  <!-- 도토리를 감싼 앞발 -->
+  <path d="M 168 330 Q 196 336 198 362 Q 199 382 176 380 Q 158 378 158 358 Z" fill="url(#sqDeep)"/>
+  </g>
+
 </svg>
