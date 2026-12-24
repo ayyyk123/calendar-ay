@@ -2620,6 +2620,14 @@ html body .scheduleLaneToggle{
   html body .mobileDayTab:active{ transform:scale(.96); }
 }
 
+/* ---------- 14. PIN 잠금 화면 더블탭 확대 방지 ---------- */
+#privacyLockDlg, #privacyLockDlg button {
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
 }
 
 </style>
