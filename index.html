@@ -1958,33 +1958,41 @@ html body .mobileWeekStripWrap{
   background:var(--as-bg) !important;
   border-bottom:0 !important;
   box-shadow:none !important;
-  padding:5px 8px 3px !important;
+  padding:4px 8px 3px !important;
   z-index:20 !important;
 }
 html body .mobileWeekStrip{
   background:var(--as-panel) !important;
   border-radius:var(--as-r) !important;
   box-shadow:var(--as-shadow-sm) !important;
-  padding:3px 4px !important;
+  padding:2px 4px !important;
   gap:2px !important;
 }
+/* v3: 날짜 칸을 2줄로 압축 — 1줄 `24 목`(날짜+요일 나란히), 2줄 `4.5h D+43`(시간+D-Day 나란히). 높이 34px */
 html body .mobileDayTab{
   border:0 !important;
   border-radius:var(--as-r-sm) !important;
   background:transparent !important;
   color:var(--as-text2) !important;
-  height:44px !important;
+  height:34px !important;
   min-height:0 !important;
-  padding:2px 1px !important;
-  display:grid !important;
-  grid-template-columns:auto auto !important;
-  grid-template-rows:auto auto auto !important;
+  padding:1px 1px !important;
+  display:flex !important;
+  flex-wrap:wrap !important;
   align-content:center !important;
   align-items:center !important;
   justify-content:center !important;
-  justify-items:center !important;
   column-gap:2px !important;
   row-gap:0 !important;
+}
+/* 1줄(b + 요일)과 2줄(시간 + D-Day 알약) 사이 줄바꿈용 빈 아이템 */
+html body .mobileDayTab::before{
+  content:'' !important;
+  order:3 !important;
+  flex:0 0 100% !important;
+  height:0 !important;
+  margin:0 !important;
+  padding:0 !important;
 }
 html body .mobileDayTab:hover{ background:var(--as-soft) !important; }
 html body .mobileDayTab.selected{
@@ -2014,64 +2022,70 @@ html body .mobileDayTab.sunday b,
 html body .mobileDayTab.sunday .mobileDayDow,
 html body .mobileDayTab.holiday b,
 html body .mobileDayTab.holiday .mobileDayDow{ color:#e5343f !important; }
-/* 날짜 숫자: 작고 단정하게 (굵기 600) */
+/* 날짜 숫자: 작고 단정하게 (굵기 600) — 요일과 한 줄에 나란히 */
 html body .mobileDayTab b{
-  grid-column:1 / -1 !important;
+  order:1 !important;
   font-size:13px !important;
   font-weight:600 !important;
   line-height:15px !important;
   letter-spacing:-.02em !important;
 }
-/* 요일 · 시간은 같은 줄에 나란히 */
+/* 요일: 날짜 숫자 오른쪽 옆에 (24 목) */
 html body .mobileDayDow{
-  grid-column:1 !important;
-  justify-self:end !important;
+  order:2 !important;
   font-size:9px !important;
   font-weight:500 !important;
   line-height:11px !important;
   color:var(--as-muted) !important;
 }
+/* 둘째 줄: 시간 + D-Day 알약을 나란히 (겹침 없이) */
 html body .mobileDayTab small{
-  grid-column:2 !important;
-  justify-self:start !important;
+  order:4 !important;
   font-size:7.5px !important;
   font-weight:500 !important;
-  line-height:11px !important;
+  line-height:12px !important;
   color:var(--as-muted) !important;
   white-space:nowrap !important;
 }
-/* D-Day 알약은 다음 줄 가운데 (시간과 절대 겹치지 않게) */
 html body .mobileDayTab .selectedDdayMarker.mobileDdayOffset{
-  grid-column:1 / -1 !important;
-  grid-row:3 !important;
-  justify-self:center !important;
+  order:5 !important;
   height:auto !important;
   min-height:0 !important;
   margin:0 !important;
-  padding:0 4px !important;
+  padding:0 3px !important;
   font-size:7.5px !important;
   font-weight:600 !important;
-  line-height:11px !important;
+  line-height:12px !important;
   white-space:nowrap !important;
   max-width:100% !important;
+}
+@media(max-width:389px){
+  html body .mobileDayTab{ column-gap:1px !important; }
+  html body .mobileDayTab small{ font-size:7px !important; }
+  html body .mobileDayTab .selectedDdayMarker.mobileDdayOffset{
+    font-size:7px !important;
+    padding:0 2px !important;
+  }
 }
 /* 캘린더별 컬러 동그라미는 화면에서만 숨짐 (DOM 유지) */
 html body .mobileDayDots{ display:none !important; }
 html body .mobileDayTabs i{ display:none !important; }
 html body .mobileDayDots i{ width:4px !important; height:4px !important; }
+/* 작은 아이콘 2개: 시계(🕒)는 오른쪽 위, 다이어리는 왼쪽 위 모서리 (날짜 줄 양옆 여백에만) */
 html body .mobileDayTab .ttDateClock{
-  top:1px !important;right:1px !important;
-  width:14px !important;min-width:14px !important;
-  height:14px !important;min-height:14px !important;
+  top:0 !important;right:0 !important;
+  width:10px !important;min-width:10px !important;
+  height:10px !important;min-height:10px !important;
   padding:0 !important;margin:0 !important;
-  background:transparent !important; border:0 !important; opacity:.5; font-size:8px !important;
+  background:transparent !important; border:0 !important; opacity:.45; font-size:7px !important;
 }
 html body .mobileDayTab.selected .ttDateClock{ filter:brightness(10); opacity:.8; }
 html body .mobileDiaryState{
-  right:1px !important; bottom:1px !important;
-  width:9px !important; height:9px !important;
+  left:0 !important; right:auto !important;
+  top:0 !important; bottom:auto !important;
+  width:8px !important; height:8px !important;
 }
-html body .mobileDiaryState .diaryGlyph{ width:8px !important; height:8px !important; }
+html body .mobileDiaryState .diaryGlyph{ width:7px !important; height:7px !important; }
 html body .mobileDayTab.selected .diaryGlyph{ background:#fff !important; }
 
 html body .mobileSelectedDayHead{
