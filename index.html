@@ -762,7 +762,7 @@
 @layer appui {
 /* ==========================================================================
    calendar-ay · "어플 느낌 + SUIT" UI 레이어  (app-style-suit-layer)
-   - 참고: 가계부 49차(토스/앱 감성) — 배경 #f2f4f6 · 흰 둥근 카드(16px)
+   - 참고: 가계부 49차(토스/앱 감성) — 밝은 배경 #f7f8fa · 흰 둥근 카드(16px)
      · 텍스트 #191f28 / 보조 #8b95a1 · 포인트 #3182f6 · 반투명 sticky 바
    - 글씨체: SUIT(static woff2 400~800) 전역 통일 + tabular-nums
    - 캘린더별 카테고리 색(--item-color / --lane-color / --section-color /
@@ -773,7 +773,7 @@
 
 /* ---------- 0. 토큰 · 글씨체 ---------- */
 html{
-  --as-bg:#f2f4f6;
+  --as-bg:#f7f8fa;
   --as-panel:#ffffff;
   --as-text:#191f28;
   --as-text2:#333d4b;
@@ -781,8 +781,9 @@ html{
   --as-faint:#8b95a1;
   --as-line:#e5e8eb;
   --as-line-soft:#eef0f3;
+  --as-card-line:#eceff3;
   --as-soft:#f7f8fa;
-  --as-fill:#f2f4f6;
+  --as-fill:#f7f8fa;
   --as-primary:#3182f6;
   --as-primary-ink:#1b64da;
   --as-primary-soft:#e8f3ff;
@@ -805,7 +806,7 @@ html{
   --as-shadow:0 1px 2px rgba(15,23,42,.03), 0 4px 14px rgba(15,23,42,.04);
   --as-shadow-sm:0 1px 2px rgba(15,23,42,.04);
   /* 원본 토큰도 같은 계열로 맞춰 둔다 */
-  --bg:#f2f4f6;
+  --bg:#f7f8fa;
   --soft:#f7f8fa;
   --border:#e5e8eb;
   --muted:#6b7684;
@@ -1110,7 +1111,7 @@ html body #sidebar{
 }
 html body #sidebar .sidebarSection{
   background:var(--as-panel) !important;
-  border:0 !important;
+  border:1px solid var(--as-card-line) !important;
   border-radius:var(--as-r-lg) !important;
   box-shadow:var(--as-shadow-sm) !important;
   padding:6px 6px 7px !important;
@@ -1447,7 +1448,7 @@ html body #main.laneView{
 /* ---------- 5. PC 주간 레인 보드 ---------- */
 html body .scheduleBoard{
   background:var(--as-panel) !important;
-  border:1px solid var(--as-line) !important;
+  border:1px solid var(--as-card-line) !important;
   border-radius:var(--as-r-lg) !important;
   overflow:clip !important;
   box-shadow:var(--as-shadow) !important;
@@ -1469,8 +1470,20 @@ html body .scheduleBoard .scheduleSummaryCell{
   html body #main.laneView .scheduleDateGrid{
     grid-template-rows:26px !important;
     height:26px !important;min-height:26px !important;max-height:26px !important;
-    border-bottom:1px solid var(--as-line) !important;
+    border-bottom:0 !important;
     box-shadow:none !important;
+  }
+  /* 날짜 헤더 바로 아래 ↔ 공통일정 경계를 딱 구분하는 1px 가로 구분선 (구역 칸부터 끝까지 일직선) */
+  html body #main.laneView .scheduleDateGrid::after{
+    content:'' !important;
+    position:absolute !important;
+    left:0 !important;
+    right:0 !important;
+    bottom:0 !important;
+    height:1px !important;
+    background:#d8dde3 !important;
+    pointer-events:none !important;
+    z-index:20 !important;
   }
   html body #main.laneView .scheduleDateGrid>.scheduleDateCorner,
   html body #main.laneView .scheduleDateGrid>.scheduleDateHead{
@@ -1504,7 +1517,8 @@ html body .scheduleBoard .scheduleSummaryCell{
 }
 html body .scheduleDateGrid{
   background:#fff !important;
-  border-bottom:1px solid var(--as-line) !important;
+  border-bottom:1px solid #d8dde3 !important;
+  box-shadow:none !important;
 }
 html body .scheduleDateCorner{
   background:#fff !important;
@@ -1568,8 +1582,20 @@ html body .scheduleDateHead .ttDateClock{
 }
 
 html body .scheduleLane{
-  border-bottom:1px solid var(--as-line-soft) !important;
+  border-bottom:1px solid #e5e8eb !important;
   background:#fff !important;
+  /* 리사이저 6px 행을 없애고, 구분선은 레인 전체 폭 1px 실선 하나만 사용 */
+  grid-template-rows:auto 0px !important;
+}
+/* 왼쪽 라벨 칸·오른쪽 날짜 칸의 아래 테두리는 끄고 레인 자체 1px 선으로 일직선 연결 */
+html body .scheduleLane > .scheduleLaneSide,
+html body .scheduleLane > .scheduleLaneGrid{
+  border-bottom:0 !important;
+}
+/* 상위 .layout aside sticky 규칙이 라벨 칸을 세로로 밀어내지 않게 (가로 sticky는 유지) */
+html body #main.laneView .scheduleBoard .scheduleLane > .scheduleLaneSide{
+  top:auto !important;
+  bottom:auto !important;
 }
 html body .scheduleLaneSide,
 html body .scheduleLane[data-lane-key="common"] .scheduleLaneSide,
@@ -1651,8 +1677,26 @@ html body .laneCellLoad{
   text-align:center !important;
   padding:1px 2px !important;
 }
-html body .laneHeightResizer{ background:transparent !important; }
-html body .laneHeightResizer:hover{ background:rgba(49,130,246,.18) !important; }
+/* 아주 얇은 1px 구분선은 .scheduleLane 테두리가 그리고, 드래그 손잡이는
+   레이아웃 높이를 차지하지 않는 투명 히트박스로 1px 선 위에 겹쳐 둔다 */
+html body .scheduleLane > .laneHeightResizer{
+  position:absolute !important;
+  left:0 !important;
+  right:0 !important;
+  bottom:-4px !important;
+  height:9px !important;
+  grid-column:auto !important;
+  grid-row:auto !important;
+  z-index:10 !important;
+  background:transparent !important;
+  opacity:1 !important;
+  cursor:ns-resize !important;
+}
+html body .scheduleLane:has(>.laneHeightResizer:hover),
+html body .scheduleLane:has(>.laneHeightResizer:active),
+html body .resizingLane .scheduleLane:has(>.laneHeightResizer:active){
+  border-bottom-color:#3182f6 !important;
+}
 
 /* 업무 묶음 요약 행 (일업무 4/0) */
 html body .wmGroupSummary{
@@ -1681,7 +1725,7 @@ html body .scheduleLaneCell .wmGroupSummary{
 
 html body .scheduleSummaryGrid{
   background:var(--as-soft) !important;
-  border-top:1px solid var(--as-line) !important;
+  border-top:0 !important;
 }
 html body .scheduleSummaryLabel{ color:var(--as-muted) !important; font-weight:700 !important; }
 html body .scheduleSummaryCell{ color:var(--as-muted) !important; font-size:9.5px !important; }
@@ -1768,7 +1812,7 @@ html body .item.skipped .itemTitle{ color:var(--as-muted) !important; }
 html body #main.daySingle,
 html body .daySingle{
   background:var(--as-panel) !important;
-  border:1px solid var(--as-line) !important;
+  border:1px solid var(--as-card-line) !important;
   border-radius:var(--as-r-lg) !important;
   box-shadow:var(--as-shadow) !important;
   margin:14px auto !important;
@@ -1836,6 +1880,7 @@ html body .listView .listDate .ttDateClock{
 }
 html body .listView > .item{
   background:var(--as-panel) !important;
+  border:1px solid var(--as-card-line) !important;
   border-left:4px solid var(--item-color,#d9dde3) !important;
   border-radius:var(--as-r) !important;
   padding:7px 10px !important;
@@ -2286,11 +2331,11 @@ html body .mobileAgendaBody .wmGroupCountBtn{ font-size:10.5px !important; }
   :root{ --header-h:96px !important; }
   body:not(.todayWorkPopup)>header.calendarHeader{height:var(--header-h) !important;min-height:var(--header-h) !important;}
   body:not(.todayWorkPopup)>.layout{height:calc(100dvh - var(--header-h)) !important;}
-  body:not(.todayWorkPopup)>.layout aside{top:var(--header-h) !important;}
+  body:not(.todayWorkPopup)>.layout>aside{top:var(--header-h) !important;}
 }
 @media(min-width:1201px){
   body:not(.todayWorkPopup)>.layout{height:calc(100dvh - var(--header-h)) !important;}
-  body:not(.todayWorkPopup)>.layout aside{top:var(--header-h) !important;}
+  body:not(.todayWorkPopup)>.layout>aside{top:var(--header-h) !important;}
 }
 
 /* ---------- 10. 팝오버 · 다이얼로그 ---------- */
@@ -2396,13 +2441,35 @@ html body #settingsDlg .dataButtons button{
 html body #settingsDlg menu{ justify-content:space-between !important; margin-top:14px !important; }
 
 /* ---------- 11. 잠금 · 로그인 ---------- */
+/* 시작 로딩 중 화면 — 맑은 연회색 바탕 + 파란 원형 스피너 */
+html body #cloudLoading{
+  background:#f7f8fa !important;
+}
+html body #cloudLoading .spinner{
+  width:28px !important; height:28px !important;
+  border:3px solid #e5e8eb !important;
+  border-top-color:#3182f6 !important;
+  border-radius:50% !important;
+  background:transparent !important;
+  animation:spin .8s linear infinite !important;
+  box-sizing:border-box !important;
+}
+html body #cloudLoading b{
+  color:var(--as-text) !important;
+  font-size:14px !important;
+  font-weight:700 !important;
+}
+html body #cloudLoading small{
+  color:var(--as-muted) !important;
+  font-size:11.5px !important;
+}
 html body #privacyLockDlg{
-  background:linear-gradient(160deg,#f8fafc 0%,#eef2f6 100%) !important;
+  background:#f7f8fa !important;
   color:var(--as-text) !important;
   border-radius:0 !important;
   padding:0 !important;
 }
-html body #privacyLockDlg::backdrop{ background:#f2f4f6 !important; }
+html body #privacyLockDlg::backdrop{ background:#f7f8fa !important; }
 html body #privacyLockDlg .privacyShell,
 html body #privacySettingsDlg .privacyShell{
   background:transparent !important;
