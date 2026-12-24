@@ -2329,7 +2329,15 @@ html body .mobileAgendaBody .wmGroupCountBtn{ font-size:10.5px !important; }
 }
 @media(min-width:761px) and (max-width:1200px){
   :root{ --header-h:96px !important; }
-  body:not(.todayWorkPopup)>header.calendarHeader{height:var(--header-h) !important;min-height:var(--header-h) !important;}
+  /* 2줄 헤더: 높이를 내용에 맡겨 창을 넓게→좁게 줄여도(body 인라인 --header-h에 잠겨도) 하단 선이 버튼을 가로지르지 않게.
+     실제 높이는 app.js ResizeObserver가 body --header-h로 다시 동기화해 sticky 사이드바·그리드 top도 따라온다. */
+  body:not(.todayWorkPopup)>header.calendarHeader{
+    height:auto !important;
+    min-height:0 !important;
+    align-content:center !important;
+    align-items:center !important;
+    row-gap:6px !important;
+  }
   body:not(.todayWorkPopup)>.layout{height:calc(100dvh - var(--header-h)) !important;}
   body:not(.todayWorkPopup)>.layout>aside{top:var(--header-h) !important;}
 }
