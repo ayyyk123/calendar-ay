@@ -1,6 +1,6 @@
-import { initPrivacyLock } from './privacy-lock.js?v=2.193';
-import { createTimetableFeature, defaultTimetable, normalizeTimetable } from './timetable.js?v=2.193';
-import { createEventPhotoManager, normalizeEventPhotos } from './event-photos.js?v=2.193';
+import { initPrivacyLock } from './privacy-lock.js?v=2.194';
+import { createTimetableFeature, defaultTimetable, normalizeTimetable } from './timetable.js?v=2.194';
+import { createEventPhotoManager, normalizeEventPhotos } from './event-photos.js?v=2.194';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
 import {
   getAuth, setPersistence, browserLocalPersistence, onAuthStateChanged,
@@ -95,7 +95,7 @@ function normalizeHeaderGoalColors(raw,goalCount){
 }
 
 const defaultState = () => ({
-  version: '2.193',
+  version: '2.194',
   calendars: [
     {id:'work',name:'아도라블',color:'#bfe8c9',order:1,period:'오전',capacity:5,capacityUnknown:false,capacityByDay:Object.fromEntries([0,1,2,3,4,5,6].map(d=>[d,{hours:d===0||d===6?0:5,unknown:false}])),parentId:''},
     {id:'personal',name:'개인업무',color:'#d9d9d9',order:2,period:'오후',capacity:3,capacityUnknown:false,capacityByDay:Object.fromEntries([0,1,2,3,4,5,6].map(d=>[d,{hours:d===0||d===6?0:3,unknown:false}])),parentId:''},
@@ -453,7 +453,7 @@ function normalizeState(raw){
     }
   });
   return {
-    version: '2.193',
+    version: '2.194',
     calendars,
     timetable: normalizeTimetable(s.timetable),
     trash: Array.isArray(s.trash) ? s.trash.filter(x=>x && x.id && x.type && x.title && x.deletedAt).slice(0,50).map(x=>({...x})) : [],
@@ -4413,7 +4413,14 @@ function bindScheduleLanes(){
 }
 
 function isMobileSchedule(){ return window.matchMedia('(max-width:760px)').matches; }
-function mobileSectionIsCollapsed(key){
+// v2.194 · 모바일 일정 구역 접기/펴기.
+// 일정이 없어 '일정 없음'만 표시되는 구역(isEmpty)은 기본으로 접습니다.
+// 사용자가 헤더를 눌러 펼친 빈 구역은 화면을 보는 동안(같은 날짜·같은 key)만 기억하고
+// 저장하지 않으므로 state.settings·저장 방식·Firebase 구조는 그대로입니다.
+const mobileEmptySectionsOpen = new Set();
+function mobileSectionFoldKey(key,date=mobileSelectedDate){ return `${date||''}|${key}`; }
+function mobileSectionIsCollapsed(key,isEmpty=false){
+  if(isEmpty) return !mobileEmptySectionsOpen.has(mobileSectionFoldKey(key));
   state.settings.mobileSectionsCollapsed=state.settings.mobileSectionsCollapsed||{};
   return !!state.settings.mobileSectionsCollapsed[key];
 }
@@ -4445,8 +4452,9 @@ function mobileWeekStripHtml(days,map){
   }).join('')}</div></div>`;
 }
 function mobileSectionHtml(key,title,color,body,meta=''){
-  const collapsed=mobileSectionIsCollapsed(key);
-  return `<section class="mobileAgendaSection ${collapsed?'collapsed':''}" data-mobile-section="${esc(key)}" style="--section-color:${esc(color)}"><button type="button" class="mobileAgendaHead" data-mobile-section-toggle="${esc(key)}"><span><i></i><b>${esc(title)}</b></span>${meta?`<small>${esc(meta)}</small>`:''}<em>${collapsed?'▸':'▾'}</em></button><div class="mobileAgendaBody">${body||'<div class="mobileAgendaEmpty">일정 없음</div>'}</div></section>`;
+  const isEmpty=!body;
+  const collapsed=mobileSectionIsCollapsed(key,isEmpty);
+  return `<section class="mobileAgendaSection ${collapsed?'collapsed':''}" data-mobile-section="${esc(key)}" data-mobile-section-empty="${isEmpty?'1':'0'}" style="--section-color:${esc(color)}"><button type="button" class="mobileAgendaHead" data-mobile-section-toggle="${esc(key)}" aria-expanded="${collapsed?'false':'true'}"><span><i></i><b>${esc(title)}</b></span>${meta?`<small>${esc(meta)}</small>`:''}<em>${collapsed?'▸':'▾'}</em></button><div class="mobileAgendaBody">${body||'<div class="mobileAgendaEmpty">일정 없음</div>'}</div></section>`;
 }
 function mobileCommonBodyHtml(es){
   const dday=(es||[]).filter(e=>e.kind==='anniversary');
@@ -4509,7 +4517,22 @@ function renderMobileSchedule(days,map){
   $('#main').innerHTML=`${mobileWeekStripHtml(days,map)}<div class="mobileSelectedDayHead"><div><b>${d.getMonth()+1}월 ${d.getDate()}일 ${['일','월','화','수','목','금','토'][dow]}요일</b>${h?`<small class="${holidayClass(selected)}">${esc(h)}</small>`:''}${selectedDdayMarkerHtml(selected,'mobileSelectedDday')}</div><span class="mobileDayTotal">${esc(dayMeta)}</span><button type="button" class="mobileDiaryBtn ${hasDiary?'hasDiary':''}" data-diarydate="${selected}" title="${hasDiary?'다이어리 보기 · 작성됨':'다이어리 작성 · 미작성'}" aria-label="${hasDiary?'다이어리 작성됨':'다이어리 미작성'}">${diaryIconHtml(hasDiary)}</button><button type="button" class="mobileAddEvent" data-mobile-add="${selected}" aria-label="일정 추가">＋</button></div><div class="mobileAgenda" data-mobile-day-detail="1">${sections}</div>`;
   bindItems();
   $$('.mobileDayTab').forEach(btn=>btn.onclick=()=>{ mobileSelectedDate=btn.dataset.mobileDate; render(); });
-  $$('.mobileAgendaHead').forEach(btn=>btn.onclick=()=>{ const key=btn.dataset.mobileSectionToggle; state.settings.mobileSectionsCollapsed=state.settings.mobileSectionsCollapsed||{}; state.settings.mobileSectionsCollapsed[key]=!mobileSectionIsCollapsed(key); save(); });
+  $$('.mobileAgendaHead').forEach(btn=>btn.onclick=()=>{
+    const key=btn.dataset.mobileSectionToggle;
+    const section=btn.closest('.mobileAgendaSection');
+    if(section?.dataset.mobileSectionEmpty==='1'){
+      const foldKey=mobileSectionFoldKey(key);
+      if(mobileEmptySectionsOpen.has(foldKey)) mobileEmptySectionsOpen.delete(foldKey); else mobileEmptySectionsOpen.add(foldKey);
+      const collapsed=mobileSectionIsCollapsed(key,true);
+      section.classList.toggle('collapsed',collapsed);
+      btn.setAttribute('aria-expanded',String(!collapsed));
+      const glyph=btn.querySelector('em'); if(glyph) glyph.textContent=collapsed?'▸':'▾';
+      return;
+    }
+    state.settings.mobileSectionsCollapsed=state.settings.mobileSectionsCollapsed||{};
+    state.settings.mobileSectionsCollapsed[key]=!mobileSectionIsCollapsed(key,false);
+    save();
+  });
   $('.mobileAddEvent')?.addEventListener('click',()=>openEvent(selected));
   $('.mobileDiaryBtn')?.addEventListener('click',()=>openDiary(selected));
   const detail=$('[data-mobile-day-detail]');
@@ -8948,7 +8971,7 @@ function downloadBackup(){
   const now=new Date();
   const payload={
     type:'my-calendar-backup',
-    appVersion:'2.193',
+    appVersion:'2.194',
     exportedAt:now.toISOString(),
     accountEmail:currentUser.email||'',
     state
