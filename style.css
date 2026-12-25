@@ -1748,7 +1748,11 @@ body.resizingLaneLabel *{
 @media(max-width:760px){.purchaseDragHandle{display:none}}
 
 
-/* v1.74: 가계부 바로가기 - 가계부 노란 하트 */
+/* v1.74: 가계부 바로가기 - v2.189 황금 2 돼지(gold-pig.svg) 아이콘 */
+.accountBookPigIcon{display:block;width:24px;height:24px;max-width:none;object-fit:contain;pointer-events:none;user-select:none}
+@media(max-width:760px){
+  .accountBookPigIcon{width:23px;height:23px}
+}
 .accountBookShortcut{
   display:inline-flex;
   align-items:center;

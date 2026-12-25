@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="78 87 356 356" width="356" height="356">
+  <defs>
+    <linearGradient id="pigBody" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFF0A8"/>
+      <stop offset="0.5" stop-color="#F0BE36"/>
+      <stop offset="1" stop-color="#C48A0D"/>
+    </linearGradient>
+    <linearGradient id="pigDeep" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#F8CE55"/>
+      <stop offset="1" stop-color="#A9740A"/>
+    </linearGradient>
+    <linearGradient id="snoutCream" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFCEB"/>
+      <stop offset="1" stop-color="#FDEBB8"/>
+    </linearGradient>
+    <radialGradient id="pigGloss" gradientUnits="userSpaceOnUse" cx="180" cy="196" r="215">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.62"/>
+      <stop offset="0.5" stop-color="#FFFFFF" stop-opacity="0.17"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+    <!-- 금속 광택 대각선 띠 -->
+    <linearGradient id="metalSheen" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0"/>
+      <stop offset="0.435" stop-color="#FFFFFF" stop-opacity="0"/>
+      <stop offset="0.5" stop-color="#FFFFFF" stop-opacity="0.62"/>
+      <stop offset="0.565" stop-color="#FFFFFF" stop-opacity="0"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="specBlur" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="9"/>
+    </filter>
+    <filter id="glintBlur" x="-80%" y="-80%" width="260%" height="260%">
+      <feGaussianBlur stdDeviation="4"/>
+    </filter>
+    <clipPath id="pigClip">
+      <rect x="100" y="146" width="312" height="260" rx="128"/>
+    </clipPath>
+    <filter id="pigShadow" x="-25%" y="-25%" width="150%" height="160%">
+      <feDropShadow dx="0" dy="12" stdDeviation="14" flood-color="#B07C0C" flood-opacity="0.26"/>
+    </filter>
+    <filter id="snoutShadow" x="-40%" y="-40%" width="180%" height="200%">
+      <feDropShadow dx="0" dy="5" stdDeviation="6" flood-color="#A06C0C" flood-opacity="0.26"/>
+    </filter>
+  </defs>
+
+  
+  <!-- 귀 · 발 · 몸통 실루엣 (같이 그림자) -->
+  <g filter="url(#pigShadow)">
+    <rect x="-32" y="-32" width="64" height="64" rx="19" fill="url(#pigDeep)" transform="translate(168,154) rotate(-24)"/>
+    <rect x="-32" y="-32" width="64" height="64" rx="19" fill="url(#pigDeep)" transform="translate(344,154) rotate(24)"/>
+    <rect x="146" y="380" width="64" height="38" rx="19" fill="url(#pigDeep)"/>
+    <rect x="302" y="380" width="64" height="38" rx="19" fill="url(#pigDeep)"/>
+    <rect x="100" y="146" width="312" height="260" rx="128" fill="url(#pigBody)"/>
+  </g>
+  <!-- 광택 · 금속 시인 · 스페큘러 -->
+  <g clip-path="url(#pigClip)">
+    <rect x="100" y="146" width="312" height="260" fill="url(#pigGloss)"/>
+    
+    <ellipse cx="170" cy="198" rx="58" ry="34" fill="#FFFFFF" opacity="0.5" filter="url(#specBlur)" transform="rotate(-22 170 198)"/>
+    <ellipse cx="166" cy="196" rx="30" ry="16" fill="#FFFFFF" opacity="0.42" filter="url(#glintBlur)" transform="rotate(-22 166 196)"/>
+  </g>
+  <!-- 동전 슬롯 (네거티브) -->
+  <rect x="204" y="182" width="104" height="18" rx="9" fill="#FFFFFF"/>
+  <!-- 볼터치 (아주 옅은 크림) -->
+  <ellipse cx="160" cy="318" rx="22" ry="13" fill="#FFF6D8" opacity="0.44"/>
+  <ellipse cx="352" cy="318" rx="22" ry="13" fill="#FFF6D8" opacity="0.44"/>
+  <!-- 눈 -->
+  <circle cx="192" cy="260" r="11" fill="#3E2408"/>
+  <circle cx="320" cy="260" r="11" fill="#3E2408"/>
+  <!-- 크림 콧등 -->
+  <ellipse cx="256" cy="314" rx="58" ry="42" fill="url(#snoutCream)" filter="url(#snoutShadow)"/>
+  <circle cx="238" cy="314" r="8.5" fill="#B47E1C"/>
+  <circle cx="274" cy="314" r="8.5" fill="#B47E1C"/>
+  <!-- 미소 -->
+  <path d="M 232 372 Q 256 388 280 372" fill="none" stroke="#7A4A08" stroke-width="9" stroke-linecap="round"/>
+
+</svg>
