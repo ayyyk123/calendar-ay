@@ -3415,7 +3415,7 @@ body.wmBoardActive{overflow:hidden}
 .wmConfigRow small{color:#8b97a5}
 .wmDailyOptIn{display:flex!important;align-items:center;gap:10px;padding:10px 12px;background:#eef5fc;border:1px solid #c9d8ea;border-radius:5px}
 .wmDailyOptIn.hidden{display:none!important}
-.wmDailyOptIn input{width:18px;height:18px;accent-color:#387dbb}
+.wmDailyOptIn input[type="checkbox"]{width:18px;height:18px;accent-color:#387dbb}
 .wmDailyOptIn span{display:flex;flex-direction:column;gap:3px;font-size:12px}
 .wmDailyOptIn span small{color:#5d7790;font-size:11px}
 @media(max-width:1000px){.wmBoardTop{gap:8px}.wmBoardTitle b{font-size:15px}.wmBoardToolbar{flex-wrap:wrap}.wmBoardToolbar input[type=date]{width:123px}}
@@ -5371,4 +5371,31 @@ body:not(.todayWorkPopup)>header.calendarHeader .unifiedCalendarControl svg{disp
 #wmGroupPopup .wmPopupTask.paymentTwoStage .wmPopupTaskMain>span:not(.paymentStageControls){
   min-width:0!important;
   overflow-wrap:anywhere!important;
+}
+
+/* v2.193 — '☀ 오전 처리' 상자를 한 줄로 컴팩트하게 + '시간 (선택)' 시간 입력칸 복구.
+   원인: 체크박스용 `.wmDailyOptIn input{width:18px;height:18px}`가 type="time" 입력칸까지 덮어
+   좌우 패딩(20px)을 뺀 내용 폭이 0이 되어 세로 알약(22px)으로 쪼그라들었습니다.
+   이제 그 규칙은 체크박스에만 적용합니다. 시간 입력칸의 테두리·모서리·패딩(7px 10px)·글자(12px,
+   모바일 16px)는 @layer appui의 `dialog input` 규칙(!important)이 날짜 입력칸과 똑같이 맞춰 주므로,
+   여기서는 폭·높이·정렬만 지정합니다. */
+#workMorningWrap.wmDailyOptIn{
+  display:flex!important;flex-direction:row!important;flex-wrap:wrap;align-items:center;
+  gap:4px 10px;padding:7px 10px;margin:2px 0 4px;
+}
+#workMorningWrap.wmDailyOptIn.hidden{display:none!important}
+#workMorningWrap .workMorningCheck{flex:0 0 auto;white-space:nowrap;gap:5px;font-size:12px;line-height:1.2}
+#workMorningWrap #workMorningTimeLabel{
+  display:inline-flex;align-items:center;gap:6px;flex:0 0 auto;
+  font-size:12px;font-weight:500;line-height:1.2;white-space:nowrap;color:#20354a;
+}
+#workMorningWrap #workMorningTimeLabel.hidden{display:none!important}
+#workMorningWrap #workMorningTime{
+  width:150px;min-width:140px;max-width:100%;height:36px;
+  box-sizing:border-box;line-height:1.2;font-family:inherit;
+}
+#workMorningWrap>small{flex:1 0 100%;min-width:0;margin:-1px 0 0;font-size:11px;line-height:1.35;color:#5d7790}
+@media(max-width:760px){
+  #workMorningWrap.wmDailyOptIn{padding:7px 9px;gap:4px 8px}
+  #workMorningWrap #workMorningTime{width:150px;height:40px}
 }
