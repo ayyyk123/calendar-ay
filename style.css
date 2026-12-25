@@ -4547,6 +4547,7 @@ body:not(.todayWorkPopup) #headerGoalsHighlight .headerGoalRow .headerGoalLine,
 .wmPanel .wmTask[draggable=true]{cursor:grab}
 .wmPanel .wmTask.wmDragging{opacity:.4;cursor:grabbing}
 .wmPanel .wmTaskMobileMove{display:none!important;align-items:center;justify-content:center;flex:none;padding:0!important;width:22px;min-width:22px;height:22px;border-radius:4px;border:1px solid #d5deea!important;background:#fff!important;color:#536c88!important;font-size:13px!important}
+.wmPanel .wmTaskMobileMove svg{display:block;width:16px;height:16px;flex:none;pointer-events:none}
 .wmPanel .wmTask{flex-wrap:wrap}
 .wmPanel .wmTaskDirectDateTools{flex:0 0 100%;display:flex;align-items:center;gap:5px;flex-wrap:wrap;padding:5px 4px}
 .wmTaskDirectDateTools input[type=date]{height:29px;min-width:0;width:140px;box-sizing:border-box;font-size:12px}
