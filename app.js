@@ -1,6 +1,6 @@
-import { initPrivacyLock } from './privacy-lock.js?v=2.187';
-import { createTimetableFeature, defaultTimetable, normalizeTimetable } from './timetable.js?v=2.187';
-import { createEventPhotoManager, normalizeEventPhotos } from './event-photos.js?v=2.187';
+import { initPrivacyLock } from './privacy-lock.js?v=2.188';
+import { createTimetableFeature, defaultTimetable, normalizeTimetable } from './timetable.js?v=2.188';
+import { createEventPhotoManager, normalizeEventPhotos } from './event-photos.js?v=2.188';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
 import {
   getAuth, setPersistence, browserLocalPersistence, onAuthStateChanged,
@@ -95,7 +95,7 @@ function normalizeHeaderGoalColors(raw,goalCount){
 }
 
 const defaultState = () => ({
-  version: '2.187',
+  version: '2.188',
   calendars: [
     {id:'work',name:'아도라블',color:'#bfe8c9',order:1,period:'오전',capacity:5,capacityUnknown:false,capacityByDay:Object.fromEntries([0,1,2,3,4,5,6].map(d=>[d,{hours:d===0||d===6?0:5,unknown:false}])),parentId:''},
     {id:'personal',name:'개인업무',color:'#d9d9d9',order:2,period:'오후',capacity:3,capacityUnknown:false,capacityByDay:Object.fromEntries([0,1,2,3,4,5,6].map(d=>[d,{hours:d===0||d===6?0:3,unknown:false}])),parentId:''},
@@ -453,7 +453,7 @@ function normalizeState(raw){
     }
   });
   return {
-    version: '2.187',
+    version: '2.188',
     calendars,
     timetable: normalizeTimetable(s.timetable),
     trash: Array.isArray(s.trash) ? s.trash.filter(x=>x && x.id && x.type && x.title && x.deletedAt).slice(0,50).map(x=>({...x})) : [],
@@ -5777,7 +5777,7 @@ function initWorkGroupPopup(){
   document.addEventListener('pointerdown',e=>{
     if(workGroupPopupState&&!e.target.closest('#wmGroupPopup')&&!e.target.closest('[data-daily-summary]'))closeWorkGroupPopup();
   });
-  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&workGroupPopupState)closeWorkGroupPopup();});
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&workGroupPopupState&&!anyModalDialogOpen())closeWorkGroupPopup();});
   window.addEventListener('resize',()=>{if(workGroupPopupState)refreshWorkGroupPopup();});
 }
 initWorkGroupPopup();
@@ -6680,7 +6680,7 @@ function initWorkMemo(){
     workMemoDay(area.dataset.wmNote).freeText=area.value;
     save({rerender:false});
   });
-  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&workMemoVisible){e.preventDefault();closeWorkMemo();}});
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&workMemoVisible&&!anyModalDialogOpen()){e.preventDefault();closeWorkMemo();}});
 }
 initWorkMemo();
 if(isTodayWorkPopup){
@@ -7314,6 +7314,9 @@ function openEvent(date,id,options={}){
 window.__newEvent=openEvent;
 function openDialog(d){ if(!d.open) d.showModal(); }
 function closeDialog(d){ if(d.open) d.close(); }
+// v2.188: Esc는 가장 위에 열린 레이어 하나만 닫습니다. 네이티브 모달 창(dialog)이 열려 있으면
+// 그 창의 cancel 이벤트가 닫기를 처리하므로, 아래 레이어(업무 보드·메뉴)의 Esc 핸들러는 쉬어야 합니다.
+function anyModalDialogOpen(){ return !!document.querySelector('dialog[open]'); }
 $('#eventDlg').addEventListener('close',()=>eventPhotos.close());
 let closeEventAfterPhotoAbort = false;
 $('#eventDlg').addEventListener('cancel',e=>{
@@ -8353,7 +8356,7 @@ $('#addRecurringFixed').onclick=e=>{ e.stopPropagation(); setFixedAddMenu(false)
 $('#addManualFixed').onclick=e=>{ e.stopPropagation(); setFixedAddMenu(false); openFixed(); };
 $('#fixedAddMenu').onclick=e=>e.stopPropagation();
 document.addEventListener('click',e=>{ if(!e.target.closest('.fixedAddWrap')) setFixedAddMenu(false); });
-document.addEventListener('keydown',e=>{ if(e.key==='Escape' && !$('#fixedAddMenu').classList.contains('hidden')) setFixedAddMenu(false); });
+document.addEventListener('keydown',e=>{ if(e.key==='Escape' && !anyModalDialogOpen() && !$('#fixedAddMenu').classList.contains('hidden')) setFixedAddMenu(false); });
 $('#addFlexible').onclick=()=>openFlexible();
 $('#toggleFlexible').onclick=()=>{ state.settings.fixedPanelsCollapsed=state.settings.fixedPanelsCollapsed||{}; state.settings.fixedPanelsCollapsed.flexible=!state.settings.fixedPanelsCollapsed.flexible; save(); };
 $('#addPayment').onclick=()=>openEvent(ds(cursor),null,{preset:'payment'});
@@ -8661,7 +8664,7 @@ $('#currentViewWrap')?.addEventListener('contextmenu',e=>{
   toggleCurrentViewMenu(undefined,$('.primaryViewButtons .on')||$('.primaryViewBtn'));
 });
 document.addEventListener('click',e=>{ if(!e.target.closest('#currentViewWrap')) setCurrentViewMenu(false); });
-document.addEventListener('keydown',e=>{ if(e.key==='Escape') setCurrentViewMenu(false); });
+document.addEventListener('keydown',e=>{ if(e.key==='Escape' && !anyModalDialogOpen()) setCurrentViewMenu(false); });
 $$('#currentViewMenu [data-view]').forEach(b=>{
   b.onclick=e=>{ e.preventDefault(); activateViewButton(b.dataset.view); };
 });
@@ -8931,7 +8934,7 @@ function downloadBackup(){
   const now=new Date();
   const payload={
     type:'my-calendar-backup',
-    appVersion:'2.187',
+    appVersion:'2.188',
     exportedAt:now.toISOString(),
     accountEmail:currentUser.email||'',
     state

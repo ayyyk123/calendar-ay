@@ -516,6 +516,8 @@ export function createTimetableFeature({getState,save,buildOccurrenceMap,getCurs
     window.addEventListener('resize',()=>{if(ui.open)avoidAxisLabelCollision();});
     document.addEventListener('keydown',e=>{
       if(e.key!=='Escape')return;
+      // Esc는 가장 위에 열린 레이어 하나만 닫습니다. 모달 창이 위에 있으면 그 창에 맡깁니다.
+      if(document.querySelector('dialog[open]'))return;
       const top=[ticksDlg,copyDlg,caseDlg,blockDlg,previewDlg,host].find(x=>!x.classList.contains('hidden'));
       if(top){if(top===host)close();else hide(top);}
     });
