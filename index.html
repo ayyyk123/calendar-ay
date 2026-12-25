@@ -5,19 +5,19 @@
   <style>html[data-startup-loading] body> :not(#cloudLoading):not(#privacyLockDlg){visibility:hidden!important;pointer-events:none!important}html[data-startup-loading] body{background:#fff!important}html[data-startup-loading] #cloudLoading{position:fixed;inset:0;z-index:2147483647;background:#fff;display:grid;place-items:center}html[data-startup-loading] dialog:not(#privacyLockDlg)::backdrop{background:transparent!important;visibility:hidden!important}#cloudLoadingActions[hidden]{display:none!important}</style>
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#ffffff">
-  <title>캘린더 v2.189</title>
+  <title>캘린더 v2.190</title>
   <link rel="manifest" href="manifest.json?v=sq1">
   <link rel="icon" type="image/svg+xml" href="favicon.svg?v=sq1">
   <link rel="apple-touch-icon" href="icon-180.png?v=sq1">
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&display=swap">
-  <link rel="stylesheet" href="style.css?v=2.189">
-  <link rel="stylesheet" href="timetable.css?v=2.189">
-  <link rel="stylesheet" href="privacy-lock.css?v=2.189">
+  <link rel="stylesheet" href="style.css?v=2.190">
+  <link rel="stylesheet" href="timetable.css?v=2.190">
+  <link rel="stylesheet" href="privacy-lock.css?v=2.190">
 </head>
 <body>
 <header class="calendarHeader">
-  <div class="brand"><b>캘린더</b><small> v2.189</small><button type="button" id="privacyQuickLock" title="즉시 잠금" aria-label="즉시 잠금" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></button><button type="button" id="privacyKeepUnlocked" title="잠금 해제 유지 · 누르면 자동 잠금 일시 중지" aria-label="잠금 해제 유지 · 누르면 자동 잠금 일시 중지" aria-pressed="false" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0M10 14v3m4-3v3"/></svg></button></div>
+  <div class="brand"><b>캘린더</b><small> v2.190</small><button type="button" id="privacyQuickLock" title="즉시 잠금" aria-label="즉시 잠금" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></button><button type="button" id="privacyKeepUnlocked" title="잠금 해제 유지 · 누르면 자동 잠금 일시 중지" aria-label="잠금 해제 유지 · 누르면 자동 잠금 일시 중지" aria-pressed="false" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0M10 14v3m4-3v3"/></svg></button></div>
   <button id="headerGoals" class="headerGoals" type="button" aria-label="상단 목표 입력 및 수정" title="클릭해서 목표 입력 또는 수정"><span id="headerGoalsHighlight" class="headerGoalsHighlight">＋ 목표 입력</span><span class="headerGoalsPencil" aria-hidden="true">✎</span></button>
   <div class="calendarControlSet" role="group" aria-label="날짜 이동 · 보기 전환 · 업무">
     <div class="calendarDateRow">
@@ -118,7 +118,7 @@
   </div>
   <label id="eventPopoverDeliveryWrap" class="eventPopoverDone hidden"><input id="eventPopoverDelivery" type="checkbox"><span>전달완료</span></label>
   <label id="eventPopoverDoneWrap" class="eventPopoverDone"><input id="eventPopoverDone" type="checkbox"><span id="eventPopoverDoneText">완료</span></label>
-  <div class="eventPopoverActions"><button id="eventPopoverSkip" class="skipStateBtn hidden" type="button" aria-pressed="false" aria-label="안 함으로 기록" title="안 함으로 기록 (일정은 삭제되지 않습니다)">×</button><button id="eventPopoverPlan" type="button" class="hidden">준비계획 보기</button><button id="eventPopoverEdit" type="button">✎ 수정</button></div>
+  <div class="eventPopoverActions"><button id="eventPopoverSkip" class="skipStateBtn hidden" type="button" aria-pressed="false" aria-label="안 함으로 기록" title="안 함으로 기록 (일정은 삭제되지 않습니다)">안함</button><button id="eventPopoverPlan" type="button" class="hidden">준비계획 보기</button><button id="eventPopoverEdit" type="button">✎ 수정</button></div>
 </div>
 
 <dialog id="prepPlanDlg" class="prepPlanDlg">
@@ -163,9 +163,15 @@
     <div class="eventDialogTitleLine">
       <h3 id="eventTitle">일정 등록</h3>
       <span id="eventOccurrenceDate" class="eventOccurrenceDate"></span>
+      <span class="eventDialogTopActions"><button type="button" id="cancelEvent">취소</button><button type="submit" id="saveEvent" class="primary">저장</button></span>
+    </div>
+    <div id="eventStateRow" class="eventStateRow">
       <label id="eventDeliveryWrap" class="eventDoneWrap hidden"><input type="checkbox" id="eventDelivery"> <span>전달완료</span></label>
       <label id="eventDoneWrap" class="eventDoneWrap hidden"><input type="checkbox" id="eventDone"> <span id="eventDoneText">완료</span></label>
-      <button id="eventSkipBtn" class="skipStateBtn hidden" type="button" aria-pressed="false" aria-label="안 함으로 기록" title="안 함으로 기록 (일정은 삭제되지 않습니다)">×</button>
+      <button id="eventSkipBtn" class="skipStateBtn hidden" type="button" aria-pressed="false" aria-label="안 함으로 기록" title="안 함으로 기록 (일정은 삭제되지 않습니다)">안함</button>
+      <button type="button" id="deleteEvent" class="danger">삭제</button>
+      <button type="button" id="unassignEvent" class="hidden" title="원본 업무는 그대로 두고 이 날짜의 배정만 취소">↶ 배정 취소</button>
+      <button type="button" id="copyEvent">복사</button>
     </div>
     <input type="hidden" id="eid">
     <div class="eventNameRow">
@@ -339,14 +345,6 @@
       <small class="hint">체크리스트가 있으면 각 항목을 체크해서 진행하며, 모두 완료되면 업무가 자동으로 완료됩니다.</small>
     </div>
     <button type="button" id="carryEvent" class="carryAction hidden">↪ 다음날로 이어하기</button>
-    <menu>
-      <button type="button" id="deleteEvent" class="danger">삭제</button>
-      <button type="button" id="unassignEvent" class="hidden" title="원본 업무는 그대로 두고 이 날짜의 배정만 취소">↶ 배정 취소</button>
-      <button type="button" id="copyEvent">복사</button>
-      <span></span>
-      <button type="button" id="cancelEvent">취소</button>
-      <button type="submit" id="saveEvent" class="primary">저장</button>
-    </menu>
   </form>
 </dialog>
 
@@ -710,7 +708,7 @@
   <div class="privacySettingsSection"><h3>Face ID / 기기 인증</h3><small>PIN 저장 후 이 기기의 패스키를 등록하세요. 기기에 따라 Face ID, Touch ID 또는 기기 암호를 사용합니다.</small><button type="button" id="privacyFaceEnable" hidden>기기 인증 등록</button><button type="button" id="privacyFaceRemove" hidden>기기 인증 해제</button></div>
   <p id="privacySettingsMessage" role="status" aria-live="polite"></p><button type="button" id="privacyDisable" class="privacyLink" hidden>모든 기기 잠금 끄기</button><small class="privacySettingsNote">PIN과 잠금 설정은 같은 Firebase 계정의 모든 기기에 적용됩니다. 기기 인증만 개별 등록합니다. Firebase 로그인은 기존대로 유지됩니다. 화면 잠금이며 데이터 암호화 기능은 아닙니다.</small>
 </form></dialog>
-<script type="module" src="app.js?v=2.189"></script>
+<script type="module" src="app.js?v=2.190"></script>
 
 <!-- v2.151 · 지난달 미완료 날짜 지정 배치와 이번 달을 한 번에 처리 -->
 <dialog id="manualMergeDlg" class="smallDlg manualMergeDlg" aria-labelledby="manualMergeHeading">
@@ -2661,6 +2659,113 @@ html body .wmPanel .wmDatePickerApply:hover{
   html body #sidebar .diaryMonthFilter {
     font-size: 16px !important;
   }
+}
+
+/* ---------- 17. v2.190 — 일정 수정 창 상단 정리 + 업무 목록 '안함' 버튼 ---------- */
+/* v2.190 — '일정 수정' 창 상단 정리: 취소·저장은 맨 위 오른쪽, 완료·안함·삭제·복사는 제목 위 한 줄,
+   '안함'은 창 닫기(×)로 오해되지 않게 글자 버튼으로 (기존 완료 체크 옆 × 아이콘 교체). */
+#eventForm .eventDialogTitleLine{flex-wrap:nowrap!important;gap:8px!important;min-height:34px}
+#eventForm .eventDialogTopActions{margin-left:auto;display:inline-flex;align-items:center;gap:6px;flex:0 0 auto}
+#eventForm .eventDialogTopActions button{height:34px!important;min-height:34px!important;margin:0!important;padding:0 12px!important;font-size:11.5px!important;white-space:nowrap}
+#eventForm .eventDialogTopActions #saveEvent{min-width:56px}
+#eventForm .eventStateRow{display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0}
+#eventForm .eventStateRow.hidden{display:none!important}
+#eventForm .eventStateRow .eventDoneWrap{
+  position:static!important;margin:0!important;flex:0 0 auto;
+  display:inline-flex!important;align-items:center!important;gap:5px!important;
+  height:34px!important;min-height:34px!important;padding:0 10px!important;
+  border:1px solid #d7dce3!important;border-radius:8px!important;
+  background:#fff!important;color:#6b7684!important;
+  font-size:11.5px!important;font-weight:600!important;line-height:1!important;cursor:pointer;
+}
+#eventForm .eventStateRow .eventDoneWrap.hidden{display:none!important}
+#eventForm .eventStateRow .eventDoneWrap input{width:15px!important;height:15px!important;margin:0!important;flex:none}
+#eventForm .eventStateRow #deleteEvent,
+#eventForm .eventStateRow #copyEvent,
+#eventForm .eventStateRow #unassignEvent{
+  flex:0 0 auto!important;
+  height:34px!important;min-height:34px!important;
+  margin:0!important;padding:0 10px!important;
+  border:1px solid #d7dce3!important;border-radius:8px!important;
+  background:#fff!important;color:#5b6776!important;
+  font-size:11.5px!important;font-weight:600!important;line-height:1!important;white-space:nowrap!important;
+}
+#eventForm .eventStateRow #deleteEvent{color:var(--as-red-ink,#c9353f)!important}
+#eventForm .eventStateRow #eventSkipBtn{height:34px!important;min-height:34px!important;padding:0 10px!important;border-radius:8px!important;font-size:11.5px!important}
+
+.skipStateBtn{
+  display:inline-flex!important;align-items:center!important;justify-content:center!important;
+  flex:0 0 auto!important;
+  width:auto!important;min-width:0!important;max-width:none!important;
+  height:34px!important;min-height:34px!important;
+  margin:0!important;padding:0 10px!important;box-sizing:border-box!important;
+  border:1px solid #d7dce3!important;border-radius:8px!important;
+  background:#fff!important;color:#6b7684!important;
+  font-family:inherit!important;
+  font-size:11.5px!important;font-weight:600!important;line-height:1!important;
+  white-space:nowrap!important;cursor:pointer;
+}
+.skipStateBtn:hover{background:#f4f6f8!important;border-color:#cfd6df!important;color:#4b5a6b!important}
+.skipStateBtn.active{background:#fdeceb!important;border-color:#e6b5b2!important;color:#b03530!important}
+.skipStateBtn.active:hover{background:#fbe2e0!important}
+.skipStateBtn.hidden{display:none!important}
+
+.eventPopoverActions #eventPopoverSkip{
+  width:auto!important;min-width:0!important;max-width:none!important;
+  height:27px!important;min-height:27px!important;
+  margin-right:auto!important;padding:0 9px!important;
+  border-radius:8px!important;font-size:11px!important;
+}
+
+/* v2.190 — 업무 목록 '안함' 버튼: × 아이콘 대신 글자 버튼, 체크박스 바로 옆(왼쪽)에 배치.
+   수정(✎) 버튼은 오른쪽 끝에 혼자 남습니다. */
+.wmTask .wmSkipAction,
+.wmPanel .wmDayCard .wmTask .wmSkipAction,
+body.todayWorkPopup .wmPanel .wmDayCard .wmTask .wmSkipAction,
+.wmPopupTaskMain .wmSkipAction,
+.wmPopupTaskActions .wmSkipAction,
+#wmGroupPopup .wmPopupTaskMain .wmSkipAction{
+  display:inline-flex!important;align-items:center!important;justify-content:center!important;
+  flex:0 0 auto!important;flex-basis:auto!important;
+  width:auto!important;min-width:0!important;max-width:none!important;
+  height:18px!important;min-height:18px!important;
+  margin:0!important;padding:0 5px!important;box-sizing:border-box!important;
+  border:1px solid #d7dde5!important;border-radius:8px!important;
+  background:#fff!important;color:#6b7684!important;
+  font-family:inherit!important;
+  font-size:9.5px!important;font-weight:600!important;line-height:1!important;letter-spacing:-.02em!important;
+  white-space:nowrap!important;cursor:pointer;
+}
+.wmTask .wmSkipAction:hover,
+.wmPanel .wmDayCard .wmTask .wmSkipAction:hover,
+body.todayWorkPopup .wmPanel .wmDayCard .wmTask .wmSkipAction:hover,
+.wmPopupTaskMain .wmSkipAction:hover,
+#wmGroupPopup .wmPopupTaskMain .wmSkipAction:hover{background:#f4f6f8!important;border-color:#cfd6df!important;color:#4b5a6b!important}
+.wmTask .wmSkipAction.active,
+.wmPanel .wmDayCard .wmTask .wmSkipAction.active,
+body.todayWorkPopup .wmPanel .wmDayCard .wmTask .wmSkipAction.active,
+.wmPopupTaskMain .wmSkipAction.active,
+#wmGroupPopup .wmPopupTaskMain .wmSkipAction.active{background:#fdeceb!important;border-color:#e6b5b2!important;color:#b03530!important}
+.wmTask .wmSkipAction.active:hover,
+.wmPanel .wmDayCard .wmTask .wmSkipAction.active:hover,
+body.todayWorkPopup .wmPanel .wmDayCard .wmTask .wmSkipAction.active:hover,
+.wmPopupTaskMain .wmSkipAction.active:hover,
+#wmGroupPopup .wmPopupTaskMain .wmSkipAction.active:hover{background:#fbe2e0!important;border-color:#e6b5b2!important;color:#b03530!important}
+#wmGroupPopup .wmPopupTaskMain:has(> .wmSkipAction){grid-template-columns:17px auto minmax(0,1fr)!important}
+#wmGroupPopup .wmPopupTask.paymentTwoStage .wmPopupTaskMain:has(> .wmSkipAction){grid-template-columns:max-content auto minmax(0,1fr)!important}
+#wmGroupPopup .wmPopupTaskMain>.wmSkipAction{align-self:start;margin-top:2px!important}
+@media(max-width:760px){
+  .wmTask .wmSkipAction,
+  .wmPanel .wmDayCard .wmTask .wmSkipAction,
+  .wmPopupTaskMain .wmSkipAction,
+  #wmGroupPopup .wmPopupTaskMain .wmSkipAction{height:22px!important;min-height:22px!important;padding:0 6px!important;font-size:10px!important}
+  .eventPopoverActions #eventPopoverSkip{height:38px!important;min-height:38px!important;padding:0 12px!important}
+  #eventForm .eventDialogTopActions button{height:36px!important;min-height:36px!important}
+  #eventForm .eventStateRow .eventDoneWrap,
+  #eventForm .eventStateRow #deleteEvent,
+  #eventForm .eventStateRow #copyEvent,
+  #eventForm .eventStateRow #unassignEvent,
+  #eventForm .eventStateRow #eventSkipBtn{height:36px!important;min-height:36px!important;font-size:12px!important}
 }
 
 }
