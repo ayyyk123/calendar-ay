@@ -5,19 +5,19 @@
   <style>html[data-startup-loading] body> :not(#cloudLoading):not(#privacyLockDlg){visibility:hidden!important;pointer-events:none!important}html[data-startup-loading] body{background:#fff!important}html[data-startup-loading] #cloudLoading{position:fixed;inset:0;z-index:2147483647;background:#fff;display:grid;place-items:center}html[data-startup-loading] dialog:not(#privacyLockDlg)::backdrop{background:transparent!important;visibility:hidden!important}#cloudLoadingActions[hidden]{display:none!important}</style>
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#ffffff">
-  <title>캘린더 v2.196</title>
+  <title>캘린더 v2.197</title>
   <link rel="manifest" href="manifest.json?v=sq1">
   <link rel="icon" type="image/svg+xml" href="favicon.svg?v=sq1">
   <link rel="apple-touch-icon" href="icon-180.png?v=sq1">
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&display=swap">
-  <link rel="stylesheet" href="style.css?v=2.196">
-  <link rel="stylesheet" href="timetable.css?v=2.196">
-  <link rel="stylesheet" href="privacy-lock.css?v=2.196">
+  <link rel="stylesheet" href="style.css?v=2.197">
+  <link rel="stylesheet" href="timetable.css?v=2.197">
+  <link rel="stylesheet" href="privacy-lock.css?v=2.197">
 </head>
 <body>
 <header class="calendarHeader">
-  <div class="brand"><b>캘린더</b><small> v2.196</small><button type="button" id="privacyQuickLock" title="즉시 잠금" aria-label="즉시 잠금" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></button><button type="button" id="privacyKeepUnlocked" title="잠금 해제 유지 · 누르면 자동 잠금 일시 중지" aria-label="잠금 해제 유지 · 누르면 자동 잠금 일시 중지" aria-pressed="false" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0M10 14v3m4-3v3"/></svg></button></div>
+  <div class="brand"><b>캘린더</b><small> v2.197</small><button type="button" id="privacyQuickLock" title="즉시 잠금" aria-label="즉시 잠금" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></button><button type="button" id="privacyKeepUnlocked" title="잠금 해제 유지 · 누르면 자동 잠금 일시 중지" aria-label="잠금 해제 유지 · 누르면 자동 잠금 일시 중지" aria-pressed="false" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0M10 14v3m4-3v3"/></svg></button></div>
   <button id="headerGoals" class="headerGoals" type="button" aria-label="상단 목표 입력 및 수정" title="클릭해서 목표 입력 또는 수정"><span id="headerGoalsHighlight" class="headerGoalsHighlight">＋ 목표 입력</span><span class="headerGoalsPencil" aria-hidden="true">✎</span></button>
   <div class="calendarControlSet" role="group" aria-label="날짜 이동 · 보기 전환 · 업무">
     <div class="calendarDateRow">
@@ -81,7 +81,7 @@
     <section id="flexibleSection" class="sidebarSection" data-sidebar-section="flexible">
       <div class="secHead flexibleSectionHead"><div class="secTitleWithGrip"><span class="sidebarSectionGrip" draggable="true" title="드래그해서 메뉴 순서 변경">⋮⋮</span><b>시간날때 업무</b></div><div class="paymentHeadActions"><button id="toggleFlexible" type="button" title="시간날때 업무 접기/펴기">▾</button><button id="addFlexible" type="button" title="시간날때 업무 추가">＋</button></div></div>
       <div id="flexibleList"></div>
-      <small class="hint">필요할 때마다 원하는 날짜로 드래그하고, 완료한 날짜는 이 목록에 누적 기록됩니다.</small>
+      <small class="hint">원하는 날짜로 드래그해서 배치하세요. 완료하거나 안함으로 기록한 업무는 아래 ‘완료·안함’에 정리되고, 되돌리면 다시 목록에 나타납니다.</small>
     </section>
     <section id="purchaseSection" class="sidebarSection" data-sidebar-section="purchase">
       <div class="secHead purchaseSectionHead"><div class="secTitleWithGrip"><span class="sidebarSectionGrip" draggable="true" title="드래그해서 메뉴 순서 변경">⋮⋮</span><b>구매목록</b></div><div class="paymentHeadActions"><button id="togglePurchase" type="button" title="구매목록 접기/펴기">▾</button><button id="addPurchase" type="button" title="구매항목 추가">＋</button></div></div>
@@ -710,7 +710,7 @@
   <div class="privacySettingsSection"><h3>Face ID / 기기 인증</h3><small>PIN 저장 후 이 기기의 패스키를 등록하세요. 기기에 따라 Face ID, Touch ID 또는 기기 암호를 사용합니다.</small><button type="button" id="privacyFaceEnable" hidden>기기 인증 등록</button><button type="button" id="privacyFaceRemove" hidden>기기 인증 해제</button></div>
   <p id="privacySettingsMessage" role="status" aria-live="polite"></p><button type="button" id="privacyDisable" class="privacyLink" hidden>모든 기기 잠금 끄기</button><small class="privacySettingsNote">PIN과 잠금 설정은 같은 Firebase 계정의 모든 기기에 적용됩니다. 기기 인증만 개별 등록합니다. Firebase 로그인은 기존대로 유지됩니다. 화면 잠금이며 데이터 암호화 기능은 아닙니다.</small>
 </form></dialog>
-<script type="module" src="app.js?v=2.196"></script>
+<script type="module" src="app.js?v=2.197"></script>
 
 <!-- v2.151 · 지난달 미완료 날짜 지정 배치와 이번 달을 한 번에 처리 -->
 <dialog id="manualMergeDlg" class="smallDlg manualMergeDlg" aria-labelledby="manualMergeHeading">
@@ -2844,6 +2844,40 @@ html body #appToast.appToast.show{
 @media (prefers-reduced-motion: reduce){
   html body #appToast.appToast,html body #appToast.appToast.show{transition:none;}
 }
+
+/* ---------- 21. v2.197 — '시간 날 때 업무' 완료 시 목록 정리 + 안함/되돌리기 ---------- */
+/* 진행 중 업무만 왼쪽 목록에 남기고, 완료되거나 안함으로 기록된 업무는 아래 '완료·안함' 묶음에 기록과 함께 남깁니다. */
+html body #sidebar .flexibleFixed{
+  display:grid!important;grid-template-columns:minmax(0,1fr) auto!important;column-gap:4px!important;align-items:start!important;
+}
+html body #sidebar .flexibleFixed .flexRowMain{min-width:0!important;display:block!important}
+html body #sidebar .flexibleFixed .flexHistory{word-break:keep-all!important}
+html body #sidebar .flexibleFixed .flexSkipAction,
+html body #sidebar .flexibleFixed .flexRestoreAction{
+  display:inline-flex!important;align-items:center!important;justify-content:center!important;
+  flex:0 0 auto!important;height:20px!important;min-height:0!important;margin:1px 0 0 0!important;padding:0 5px!important;
+  border:1px solid #dce1e7!important;border-radius:4px!important;background:#fff!important;color:#657184!important;
+  font-family:inherit!important;font-size:9.5px!important;font-weight:600!important;line-height:1!important;
+  white-space:nowrap!important;box-shadow:none!important;cursor:pointer!important;
+  -webkit-tap-highlight-color:transparent;touch-action:manipulation;
+}
+html body #sidebar .flexibleFixed .flexSkipAction:hover,
+html body #sidebar .flexibleFixed .flexRestoreAction:hover{background:#eef1f5!important;border-color:#d8dfe6!important;color:#43556b!important}
+html body #sidebar .flexibleFixed .flexSkipAction:active,
+html body #sidebar .flexibleFixed .flexRestoreAction:active{transform:scale(.96)}
+html body #sidebar .flexibleFixed.flexibleClosedRow{cursor:pointer!important;background:var(--as-soft)!important}
+html body #sidebar .flexibleFixed.flexibleClosedRow.done .flexHistory{color:#4c7d5b!important}
+html body #sidebar .flexibleFixed.flexibleClosedRow.skipped .flexHistory{color:#7a8694!important}
+html body #sidebar .flexibleFixed.flexibleClosedRow b{color:var(--as-muted)!important}
+html body #sidebar .flexibleClosedSection{margin-top:6px!important;border-top:1px solid #e8ebf0!important;padding-top:5px!important}
+html body #sidebar .flexibleClosedToggle{
+  box-sizing:border-box!important;width:100%!important;display:flex!important;align-items:center!important;justify-content:space-between!important;gap:5px!important;
+  border:0!important;border-radius:var(--as-r-sm)!important;background:var(--as-soft)!important;color:var(--as-muted)!important;
+  padding:5px 7px!important;font-family:inherit!important;font-size:10px!important;font-weight:600!important;text-align:left!important;cursor:pointer;
+}
+html body #sidebar .flexibleClosedToggle small{font-size:9px!important;font-weight:400!important;color:var(--as-faint)!important;margin-left:4px!important}
+html body #sidebar .flexibleClosedList{max-height:240px!important;overflow-y:auto!important;padding:2px 1px 3px!important}
+html body #sidebar .flexibleClosedList[hidden]{display:none!important}
 }
 
 </style>
