@@ -1,6 +1,6 @@
-import { initPrivacyLock } from './privacy-lock.js?v=2.196';
-import { createTimetableFeature, defaultTimetable, normalizeTimetable } from './timetable.js?v=2.196';
-import { createEventPhotoManager, normalizeEventPhotos } from './event-photos.js?v=2.196';
+import { initPrivacyLock } from './privacy-lock.js?v=2.197';
+import { createTimetableFeature, defaultTimetable, normalizeTimetable } from './timetable.js?v=2.197';
+import { createEventPhotoManager, normalizeEventPhotos } from './event-photos.js?v=2.197';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
 import {
   getAuth, setPersistence, browserLocalPersistence, onAuthStateChanged,
@@ -95,7 +95,7 @@ function normalizeHeaderGoalColors(raw,goalCount){
 }
 
 const defaultState = () => ({
-  version: '2.196',
+  version: '2.197',
   calendars: [
     {id:'work',name:'아도라블',color:'#bfe8c9',order:1,period:'오전',capacity:5,capacityUnknown:false,capacityByDay:Object.fromEntries([0,1,2,3,4,5,6].map(d=>[d,{hours:d===0||d===6?0:5,unknown:false}])),parentId:''},
     {id:'personal',name:'개인업무',color:'#d9d9d9',order:2,period:'오후',capacity:3,capacityUnknown:false,capacityByDay:Object.fromEntries([0,1,2,3,4,5,6].map(d=>[d,{hours:d===0||d===6?0:3,unknown:false}])),parentId:''},
@@ -179,6 +179,8 @@ let selectedFlexibleFilter = 'all';
 let selectedPaymentFilter = 'all';
 // v2.143: 구매완료 내역의 펼침 상태는 화면 설정일 뿐 서버 데이터를 변경하지 않습니다.
 let purchaseCompletedExpanded = null;
+// v2.197: '시간 날 때 업무'의 완료·안함 묶음 펼침 상태(화면 설정일 뿐 서버 데이터가 아닙니다). null이면 자동(진행 중 업무가 없을 때 펼침).
+let flexibleClosedExpanded = null;
 let selectedDiaryMonth = 'all';
 let diaryMainMode = 'calendar';
 let lastScheduleView = 'week';
@@ -453,7 +455,7 @@ function normalizeState(raw){
     }
   });
   return {
-    version: '2.196',
+    version: '2.197',
     calendars,
     timetable: normalizeTimetable(s.timetable),
     trash: Array.isArray(s.trash) ? s.trash.filter(x=>x && x.id && x.type && x.title && x.deletedAt).slice(0,50).map(x=>({...x})) : [],
@@ -2836,35 +2838,135 @@ function shortDateKo(date){
   const d=parse(date), names=['일','월','화','수','목','금','토'];
   return `${d.getMonth()+1}/${d.getDate()}(${names[d.getDay()]})`;
 }
+// v2.197 · '시간 날 때 업무' 진행 상태.
+// 날짜에 배치된 일정(state.events의 flexibleId 일정)이 완료되면 그 업무도 완료로 보고,
+// 진행 목록에서 빼서 아래 '완료·안함' 묶음에 남깁니다(기록 보존, 되돌리기 가능).
+// 배치 없이 목록에서 바로 '안함'을 누른 경우는 업무 원본(state.flexible)에 skipped/skippedAt만 남깁니다(삭제 아님).
+function flexPlacedEvents(itemId){
+  return (state.events||[]).filter(e=>e && String(e.flexibleId||'')===String(itemId) && (e.repeat||'none')==='none');
+}
+function flexibleItemStatus(item){
+  const placed=flexPlacedEvents(item.id);
+  const skipped=placed.filter(e=>isSkipped(e));
+  const active=placed.filter(e=>!isSkipped(e));
+  const done=active.filter(e=>isDone(e));
+  const pending=active.filter(e=>!isDone(e));
+  if(placed.length && active.length && done.length===active.length) return {key:'done',placed,active,done,pending,skipped};
+  if(placed.length && !active.length) return {key:'skipped',placed,active,done,pending,skipped};
+  if(!placed.length && item.skipped) return {key:'skipped',placed,active,done,pending,skipped};
+  return {key:'pending',placed,active,done,pending,skipped};
+}
+function flexibleSkipDates(item,status){
+  const dates=[...new Set((status?.skipped||[]).map(e=>e.date).filter(Boolean))].sort();
+  if(dates.length) return dates;
+  if(item.skippedDate) return [item.skippedDate];
+  if(item.skippedAt){const d=new Date(item.skippedAt); if(!isNaN(d)) return [ds(d)];}
+  return [];
+}
+function flexibleClosedSortKey({item,status}){
+  const dates=status.key==='done'?flexHistoryDates(item):flexibleSkipDates(item,status);
+  return dates[dates.length-1]||item.skippedDate||String(item.skippedAt||'').slice(0,10)||'';
+}
+// 목록의 '안함' 버튼: 배치된 일정이 있으면 그 일정들을 기존 '안 함' 저장 방식(skipDates)으로 기록하고,
+// 배치가 없으면 업무 원본에 skipped를 남깁니다. 어느 쪽도 삭제하지 않습니다.
+function flexibleSetSkipped(itemId,skipped=true){
+  const item=(state.flexible||[]).find(x=>String(x.id)===String(itemId));
+  if(!item) return false;
+  const placed=flexPlacedEvents(item.id);
+  if(skipped){
+    if(placed.length){
+      let changed=false;
+      for(const e of placed) if(!isSkipped(e)){ toggleSkip(e.id,e.date); changed=true; }
+      if(!changed) save();
+    }else{
+      item.skipped=true; item.skippedAt=new Date().toISOString(); item.skippedDate=ds(new Date());
+      save();
+    }
+  }else{
+    let changed=false;
+    if(item.skipped){ delete item.skipped; delete item.skippedAt; delete item.skippedDate; changed=true; }
+    for(const e of placed) if(isSkipped(e)){ toggleSkip(e.id,e.date); changed=true; }
+    if(changed&&!placed.some(e=>isSkipped(e))) save();
+  }
+  return true;
+}
+// '완료·안함' 묶음의 '되돌리기': 완료는 완료 취소(달력·업무 목록의 완료 체크 해제와 같은 동작),
+// 안함은 안함 해제(배치 일정의 skipDates 제거 / 원본의 skipped 제거)로 진행 목록에 다시 넣습니다.
+function flexibleRestoreItem(itemId){
+  const item=(state.flexible||[]).find(x=>String(x.id)===String(itemId));
+  if(!item) return false;
+  const status=flexibleItemStatus(item);
+  if(status.key==='done'){
+    for(const e of status.done) toggleDone(e.id,e.date);
+    return true;
+  }
+  if(status.key==='skipped'){
+    let toggled=false;
+    if(item.skipped){ delete item.skipped; delete item.skippedAt; delete item.skippedDate; }
+    for(const e of status.placed) if(isSkipped(e)){ toggleSkip(e.id,e.date); toggled=true; }
+    if(!toggled) save();
+    return true;
+  }
+  return false;
+}
 function renderFlexible(){
   const box=$('#flexibleList'); if(!box) return;
   const f=selectedFlexibleFilter||'all';
   const allowed=f==='all'?null:new Set([f,...descendants(f).map(c=>c.id)]);
   const items=(state.flexible||[]).filter(x=>!allowed||allowed.has(x.calId));
   const collapsed=!!state.settings?.fixedPanelsCollapsed?.flexible;
-  const rows=groupedCalendarHtml('flexible',items,x=>{
-    const c=cal(x.calId), dates=flexHistoryDates(x);
-    const history=dates.length?dates.map(shortDateKo).join(' · '):'아직 완료기록 없음';
-    const tip=dates.length?`완료기록: ${dates.join(', ')}`:'원하는 날짜로 드래그하세요. 완료 체크한 날짜가 여기에 누적됩니다.';
-    return `<div class="fixed flexibleFixed" draggable="true" data-flexid="${esc(x.id)}" style="border-left-color:${esc(c.color)}" title="${esc(tip)}"><b>${x.important?'★ ':''}${esc(x.name)}</b><small>${esc(durationLabel(x))}${x.checklist?.length?` · 체크 ${x.checklist.length}개`:''}</small><span class="flexHistory">${dates.length?`완료기록 ${esc(history)}`:esc(history)}</span></div>`;
+  const withStatus=items.map(x=>({item:x,status:flexibleItemStatus(x)}));
+  const activeItems=withStatus.filter(o=>o.status.key==='pending').map(o=>o.item);
+  const closedItems=withStatus.filter(o=>o.status.key!=='pending').sort((a,b)=>flexibleClosedSortKey(b).localeCompare(flexibleClosedSortKey(a)));
+  const rows=groupedCalendarHtml('flexible',activeItems,x=>{
+    const c=cal(x.calId), dates=flexHistoryDates(x), st=flexibleItemStatus(x);
+    const history=dates.length?dates.map(shortDateKo).join(' · '):'';
+    const placedDates=[...new Set(st.pending.map(e=>e.date).filter(Boolean))].sort();
+    const placedText=placedDates.length?`배치 ${placedDates.map(shortDateKo).join(' · ')}`:'';
+    const meta=[placedText,history?`완료 ${history}`:''].filter(Boolean).join(' · ');
+    const label=meta||'아직 완료기록 없음';
+    const tip=meta?`${meta} · 드래그해서 원하는 날짜에 배치 · 안함은 삭제하지 않고 '완료·안함'에 남겨요`:'원하는 날짜로 드래그하세요. 완료 체크한 날짜가 여기에 누적됩니다.';
+    return `<div class="fixed flexibleFixed" data-flexid="${esc(x.id)}" draggable="true" style="border-left-color:${esc(c.color)}" title="${esc(tip)}"><div class="flexRowMain"><b>${x.important?'★ ':''}${esc(x.name)}</b><small>${esc(durationLabel(x))}${x.checklist?.length?` · 체크 ${x.checklist.length}개`:''}</small><span class="flexHistory">${esc(label)}</span></div><button type="button" class="flexSkipAction" data-flex-skip="${esc(x.id)}" title="안 해도 될 것 같으면 안함으로 기록 · 삭제되지 않아요" aria-label="${esc(x.name)} 안 함으로 기록">안함</button></div>`;
   },'시간날때 할 업무를 등록하세요.');
-  box.innerHTML=`<div class="flexiblePanel ${collapsed?'collapsed':''}">${rows}</div>`;
+  const closedRows=closedItems.map(({item:x,status:st})=>{
+    const c=cal(x.calId);
+    const doneDates=flexHistoryDates(x);
+    const skipDates=flexibleSkipDates(x,st);
+    const stateLabel=st.key==='done'
+      ? `완료 ${doneDates.length?doneDates.map(shortDateKo).join(' · '):''}`.trim()
+      : `안 함 ${skipDates.length?skipDates.map(shortDateKo).join(' · '):''}`.trim();
+    const tip=st.key==='done'?'완료한 시간날때 업무 · 되돌리기를 누르면 완료를 취소하고 목록에 다시 나타납니다.':'안 함으로 기록한 시간날때 업무 · 되돌리기를 누르면 다시 목록에 나타납니다.';
+    return `<div class="fixed flexibleFixed flexibleClosedRow ${st.key==='done'?'done':'skipped'}" data-flexid="${esc(x.id)}" draggable="false" style="border-left-color:${esc(c.color)}" title="${esc(tip)}"><div class="flexRowMain"><b>${x.important?'★ ':''}${esc(x.name)}</b><small>${esc(durationLabel(x))}${x.checklist?.length?` · 체크 ${x.checklist.length}개`:''}</small><span class="flexHistory">${esc(stateLabel||(st.key==='done'?'완료':'안 함'))}</span></div><button type="button" class="flexRestoreAction" data-flex-restore="${esc(x.id)}" title="${st.key==='done'?'완료 취소 · 다시 목록으로':'안 함 취소 · 다시 목록으로'}" aria-label="${esc(x.name)} ${st.key==='done'?'완료 취소':'안 함 취소'} 후 목록으로">되돌리기</button></div>`;
+  }).join('');
+  const closedOpen=flexibleClosedExpanded===null?activeItems.length===0:flexibleClosedExpanded;
+  const closedHtml=closedItems.length?`<div class="flexibleClosedSection"><button type="button" id="flexibleClosedToggle" class="flexibleClosedToggle" aria-expanded="${closedOpen?'true':'false'}" aria-controls="flexibleClosedList"><span>완료·안함 <small>${closedItems.length}건</small></span><span aria-hidden="true">${closedOpen?'▾':'▸'}</span></button><div id="flexibleClosedList" class="flexibleClosedList"${closedOpen?'':' hidden'}>${closedRows}</div></div>`:'';
+  box.innerHTML=`<div class="flexiblePanel ${collapsed?'collapsed':''}">${rows}${closedHtml}</div>`;
   box.classList.toggle('collapsed',collapsed);
   const toggle=$('#toggleFlexible'); if(toggle){ toggle.textContent=collapsed?'▸':'▾'; toggle.title=collapsed?'시간날때 업무 펴기':'시간날때 업무 접기'; }
-  $$('.flexibleFixed').forEach(x=>{
+  $$('#flexibleList .flexibleFixed').forEach(x=>{
+    const closed=x.classList.contains('flexibleClosedRow');
     x.tabIndex=0;
     x.setAttribute('role','button');
     x.setAttribute('aria-label',`${(state.flexible||[]).find(f=>f.id===x.dataset.flexid)?.name||'업무'} 상세 및 날짜 배정 관리`);
-    x.ondragstart=e=>{
-      activeDrag={type:'flexible',id:x.dataset.flexid}; x.classList.add('dragging'); e.dataTransfer.effectAllowed='copy';
-      try{e.dataTransfer.setData('application/x-calendar-flexible',x.dataset.flexid)}catch(_e){}
-      e.dataTransfer.setData('text/plain',`calendar-flexible:${x.dataset.flexid}`);
-    };
-    x.ondragend=()=>{ activeDrag=null; x.dataset.dragUntil=String(Date.now()+450); x.classList.remove('dragging'); $$('.dropReady').forEach(el=>el.classList.remove('dropReady')); };
+    if(!closed){
+      x.querySelectorAll('button').forEach(btn=>btn.addEventListener('pointerdown',()=>{x.dataset.btnDown='1';}));
+      x.addEventListener('pointerdown',e=>{if(!e.target.closest('button')) delete x.dataset.btnDown;});
+      x.addEventListener('pointerup',()=>{delete x.dataset.btnDown;});
+      x.ondragstart=e=>{
+        if(x.dataset.btnDown==='1'){ delete x.dataset.btnDown; e.preventDefault(); return; }
+        activeDrag={type:'flexible',id:x.dataset.flexid}; x.classList.add('dragging'); e.dataTransfer.effectAllowed='copy';
+        try{e.dataTransfer.setData('application/x-calendar-flexible',x.dataset.flexid)}catch(_e){}
+        e.dataTransfer.setData('text/plain',`calendar-flexible:${x.dataset.flexid}`);
+      };
+      x.ondragend=()=>{ delete x.dataset.btnDown; activeDrag=null; x.dataset.dragUntil=String(Date.now()+450); x.classList.remove('dragging'); $$('.dropReady').forEach(el=>el.classList.remove('dropReady')); };
+    }
     const open=()=>{if(Date.now()<Number(x.dataset.dragUntil||0))return;openFlexible(x.dataset.flexid);};
     x.addEventListener('click',open);
-    x.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();open();}});
+    x.addEventListener('keydown',e=>{if(e.target!==x)return; if(e.key==='Enter'||e.key===' '){e.preventDefault();open();}});
   });
+  $$('#flexibleList [data-flex-skip]').forEach(btn=>btn.addEventListener('click',ev=>{ev.stopPropagation(); flexibleSetSkipped(btn.dataset.flexSkip,true);}));
+  $$('#flexibleList [data-flex-restore]').forEach(btn=>btn.addEventListener('click',ev=>{ev.stopPropagation(); flexibleRestoreItem(btn.dataset.flexRestore);}));
+  $('#flexibleClosedToggle')?.addEventListener('click',ev=>{ev.stopPropagation(); flexibleClosedExpanded=!closedOpen; renderFlexible();});
   bindSidebarCalendarGroupToggles(box);
 }
 
@@ -9036,7 +9138,7 @@ function downloadBackup(){
   const now=new Date();
   const payload={
     type:'my-calendar-backup',
-    appVersion:'2.196',
+    appVersion:'2.197',
     exportedAt:now.toISOString(),
     accountEmail:currentUser.email||'',
     state
