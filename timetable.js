@@ -488,24 +488,28 @@ export function createTimetableFeature({getState,save,buildOccurrenceMap,getCurs
   }
   function injectIcons(){
     const main=document.querySelector('#main');if(!main)return;
-    const insert=(container,date,insideButton=false)=>{
+    const insert=(container,date,insideButton=false,before=null)=>{
       if(!container || !/^\d{4}-\d{2}-\d{2}$/.test(date)||container.querySelector(`[data-tt-date="${date}"]`))return;
       const b=document.createElement(insideButton?'span':'button');
       if(!insideButton)b.type='button';else{b.setAttribute('role','button');b.tabIndex=0;}
-      b.className='ttDateClock';b.textContent='🕒';b.dataset.ttDate=date;
+      b.className='ttDateClock';b.dataset.ttDate=date;
+      // 모바일 날짜 헤더의 시간표 버튼만 다이어리·있는 구역 펴기와 같은 선 아이콘(시계 SVG)으로 표시합니다. PC·월간·목록의 🕒는 그대로입니다.
+      if(container.classList.contains('mobileSelectedDayHead')){
+        b.innerHTML='<svg class="ttDateClockGlyph" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3.4 2"/></svg>';
+      }else b.textContent='🕒';
       b.setAttribute('aria-label',`${date} 시간표 보기`);b.title=`${date} 시간표 보기`;
       const click=e=>{e.preventDefault();e.stopImmediatePropagation();e.stopPropagation();openDay(date);};
       b.addEventListener('click',click);
       b.addEventListener('dblclick',e=>{e.preventDefault();e.stopPropagation();});
       b.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){click(e);}});
-      container.appendChild(b);
+      if(before&&before.parentNode===container) container.insertBefore(b,before); else container.appendChild(b);
     };
     main.querySelectorAll('.unifiedDateHead[data-unified-head-date]').forEach(el=>insert(el.querySelector('.unifiedDateLine')||el,el.dataset.unifiedHeadDate));
     main.querySelectorAll('.scheduleDateHead[data-dropdate]').forEach(el=>insert(el.querySelector('.dateHeadRight')||el,el.dataset.dropdate));
     main.querySelectorAll('.cell[data-dropdate]').forEach(el=>insert(el.querySelector('.monthHeadRight')||el,el.dataset.dropdate));
     main.querySelectorAll('.multiCompactCell[data-dropdate]').forEach(el=>insert(el.querySelector('.multiCompactDate')||el,el.dataset.dropdate));
     main.querySelectorAll('.mobileDayTab[data-mobile-date]').forEach(el=>insert(el,el.dataset.mobileDate,true));
-    const mobile=main.querySelector('.mobileSelectedDayHead');if(mobile){const date=main.querySelector('.mobileDayTab.selected')?.dataset.mobileDate;insert(mobile,date);}
+    const mobile=main.querySelector('.mobileSelectedDayHead');if(mobile){const date=main.querySelector('.mobileDayTab.selected')?.dataset.mobileDate;insert(mobile,date,false,mobile.querySelector('.mobileNonEmptyExpandBtn')||mobile.querySelector('.mobileAddEvent'));}
     const day=main.querySelector('.dayCompactTop');if(day)insert(day.querySelector('.dayCompactRight')||day,getCursorDate());
     main.querySelectorAll('.listDate').forEach(el=>{const date=(el.textContent||'').match(/^\d{4}-\d{2}-\d{2}/)?.[0];if(date)insert(el,date);});
   }

@@ -114,7 +114,7 @@
   .ttModal footer{gap:5px}
   .ttTargetRow{grid-template-columns:1fr}
   #mobileToolbarTools #timetableOpenBtn{height:30px!important;min-width:30px!important;width:30px!important;flex:0 0 30px!important;padding:0!important;font-size:14px!important}
-  .mobileSelectedDayHead>.ttDateClock{min-width:27px!important;width:27px!important;height:27px!important;flex-basis:27px!important}
+  .mobileSelectedDayHead>.ttDateClock{min-width:28px!important;width:28px!important;height:28px!important;flex-basis:28px!important}
 }
 
 /* v2.125 — compact one-row controls and screen-height weekly layout */

@@ -5,19 +5,19 @@
   <style>html[data-startup-loading] body> :not(#cloudLoading):not(#privacyLockDlg){visibility:hidden!important;pointer-events:none!important}html[data-startup-loading] body{background:#fff!important}html[data-startup-loading] #cloudLoading{position:fixed;inset:0;z-index:2147483647;background:#fff;display:grid;place-items:center}html[data-startup-loading] dialog:not(#privacyLockDlg)::backdrop{background:transparent!important;visibility:hidden!important}#cloudLoadingActions[hidden]{display:none!important}</style>
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#ffffff">
-  <title>캘린더 v2.197</title>
+  <title>캘린더 v2.198</title>
   <link rel="manifest" href="manifest.json?v=sq1">
   <link rel="icon" type="image/svg+xml" href="favicon.svg?v=sq1">
   <link rel="apple-touch-icon" href="icon-180.png?v=sq1">
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&display=swap">
-  <link rel="stylesheet" href="style.css?v=2.197">
-  <link rel="stylesheet" href="timetable.css?v=2.197">
-  <link rel="stylesheet" href="privacy-lock.css?v=2.197">
+  <link rel="stylesheet" href="style.css?v=2.198">
+  <link rel="stylesheet" href="timetable.css?v=2.198">
+  <link rel="stylesheet" href="privacy-lock.css?v=2.198">
 </head>
 <body>
 <header class="calendarHeader">
-  <div class="brand"><b>캘린더</b><small> v2.197</small><button type="button" id="privacyQuickLock" title="즉시 잠금" aria-label="즉시 잠금" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></button><button type="button" id="privacyKeepUnlocked" title="잠금 해제 유지 · 누르면 자동 잠금 일시 중지" aria-label="잠금 해제 유지 · 누르면 자동 잠금 일시 중지" aria-pressed="false" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0M10 14v3m4-3v3"/></svg></button></div>
+  <div class="brand"><b>캘린더</b><small> v2.198</small><button type="button" id="privacyQuickLock" title="즉시 잠금" aria-label="즉시 잠금" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></button><button type="button" id="privacyKeepUnlocked" title="잠금 해제 유지 · 누르면 자동 잠금 일시 중지" aria-label="잠금 해제 유지 · 누르면 자동 잠금 일시 중지" aria-pressed="false" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0M10 14v3m4-3v3"/></svg></button></div>
   <button id="headerGoals" class="headerGoals" type="button" aria-label="상단 목표 입력 및 수정" title="클릭해서 목표 입력 또는 수정"><span id="headerGoalsHighlight" class="headerGoalsHighlight">＋ 목표 입력</span><span class="headerGoalsPencil" aria-hidden="true">✎</span></button>
   <div class="calendarControlSet" role="group" aria-label="날짜 이동 · 보기 전환 · 업무">
     <div class="calendarDateRow">
@@ -710,7 +710,7 @@
   <div class="privacySettingsSection"><h3>Face ID / 기기 인증</h3><small>PIN 저장 후 이 기기의 패스키를 등록하세요. 기기에 따라 Face ID, Touch ID 또는 기기 암호를 사용합니다.</small><button type="button" id="privacyFaceEnable" hidden>기기 인증 등록</button><button type="button" id="privacyFaceRemove" hidden>기기 인증 해제</button></div>
   <p id="privacySettingsMessage" role="status" aria-live="polite"></p><button type="button" id="privacyDisable" class="privacyLink" hidden>모든 기기 잠금 끄기</button><small class="privacySettingsNote">PIN과 잠금 설정은 같은 Firebase 계정의 모든 기기에 적용됩니다. 기기 인증만 개별 등록합니다. Firebase 로그인은 기존대로 유지됩니다. 화면 잠금이며 데이터 암호화 기능은 아닙니다.</small>
 </form></dialog>
-<script type="module" src="app.js?v=2.197"></script>
+<script type="module" src="app.js?v=2.198"></script>
 
 <!-- v2.151 · 지난달 미완료 날짜 지정 배치와 이번 달을 한 번에 처리 -->
 <dialog id="manualMergeDlg" class="smallDlg manualMergeDlg" aria-labelledby="manualMergeHeading">
@@ -2138,12 +2138,12 @@ html body .mobileSelectedDayHead{
   border:0 !important;
   padding:5px 10px 4px !important;
   gap:4px !important;
-  grid-template-columns:minmax(0,1fr) auto 28px 30px 26px !important;
+  grid-template-columns:minmax(0,1fr) auto 28px 28px 28px 30px !important;
   min-height:0 !important;
   align-items:center !important;
 }
 @media(max-width:359px){
-  html body .mobileSelectedDayHead{grid-template-columns:minmax(0,1fr) auto 26px 28px 24px !important;}
+  html body .mobileSelectedDayHead{grid-template-columns:minmax(0,1fr) auto 26px 26px 26px 28px !important;}
 }
 html body .mobileSelectedDayHead>div{
   min-width:0 !important;
@@ -2191,10 +2191,22 @@ html body .mobileSelectedDayHead .ttDateClock{
   min-height:0 !important;
   font-size:11px !important;
 }
+/* v2.198 — 모바일 날짜 헤더의 시간표(시계) 버튼도 다이어리·있는 구역 펴기와 같은 28×28 원형 버튼으로 통일 */
 html body .mobileSelectedDayHead .ttDateClock{
-  width:26px !important;height:26px !important;
-  border:0 !important;background:transparent !important;box-shadow:none !important;
-  justify-self:end !important;
+  width:28px !important;height:28px !important;min-width:28px !important;min-height:28px !important;flex:0 0 28px !important;
+  padding:0 !important;margin:0 !important;
+  display:inline-flex !important;align-items:center !important;justify-content:center !important;
+  border:1px solid var(--as-line) !important;border-radius:50% !important;
+  background:#fff !important;color:#333d4b !important;
+  box-shadow:var(--as-shadow-sm) !important;
+  font-size:0 !important;line-height:1 !important;
+  justify-self:center !important;
+  -webkit-tap-highlight-color:transparent;touch-action:manipulation;
+}
+html body .mobileSelectedDayHead .ttDateClock:hover{background:#f7f8fa !important;}
+html body .mobileSelectedDayHead .ttDateClock:active{transform:scale(.94);}
+html body .mobileSelectedDayHead .ttDateClock svg.ttDateClockGlyph{
+  width:18px !important;height:18px !important;display:block !important;pointer-events:none;
 }
 html body .mobileDiaryBtn.hasDiary{ background:var(--as-primary-soft) !important; border-color:transparent !important; }
 html body .mobileAddEvent{
@@ -2805,11 +2817,6 @@ html body .wmPanel .wmTask .wmTaskEditBtn{border-radius:50%!important;display:in
 /* ---------- 20. v2.196 — '있는 구역 펴기' 버튼(모바일 일정 · 업무 메모) + 짧은 안내 토스트 ---------- */
 /* 0건(빈) 구역은 그대로 두고, 일정/업무가 1건 이상 있는 구역만 모두 펼칩니다.
    버튼·토스트는 화면 요소이며 일정 데이터·저장 구조와는 무관합니다. */
-.mobileAgendaToolbar{
-  display:flex;align-items:center;justify-content:flex-end;gap:6px;
-  padding:0 10px 5px;min-width:0;
-}
-html body .mobileAgendaToolbar .mobileNonEmptyExpandBtn,
 html body .wmPanel .wmDayHeadActions .wmNonEmptyExpandBtn{
   display:inline-flex;align-items:center;justify-content:center;gap:4px;
   height:27px;min-height:27px;padding:0 11px;margin:0;flex:0 0 auto;
@@ -2819,13 +2826,8 @@ html body .wmPanel .wmDayHeadActions .wmNonEmptyExpandBtn{
   letter-spacing:-.01em;white-space:nowrap;box-shadow:none !important;
   -webkit-tap-highlight-color:transparent;touch-action:manipulation;
 }
-html body .mobileAgendaToolbar .mobileNonEmptyExpandBtn:hover,
 html body .wmPanel .wmDayHeadActions .wmNonEmptyExpandBtn:hover{background:#dcecff !important;}
-html body .mobileAgendaToolbar .mobileNonEmptyExpandBtn:active,
 html body .wmPanel .wmDayHeadActions .wmNonEmptyExpandBtn:active{transform:scale(.97);}
-@media(max-width:359px){
-  html body .mobileAgendaToolbar .mobileNonEmptyExpandBtn{height:25px;min-height:25px;padding:0 9px;font-size:10.5px !important;}
-}
 html body #appToast.appToast{
   position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom,0px));
   transform:translate(-50%,8px);z-index:3600;
@@ -2878,6 +2880,37 @@ html body #sidebar .flexibleClosedToggle{
 html body #sidebar .flexibleClosedToggle small{font-size:9px!important;font-weight:400!important;color:var(--as-faint)!important;margin-left:4px!important}
 html body #sidebar .flexibleClosedList{max-height:240px!important;overflow-y:auto!important;padding:2px 1px 3px!important}
 html body #sidebar .flexibleClosedList[hidden]{display:none!important}
+
+/* ---------- 22. v2.198 — 모바일 날짜 헤더 '있는 구역 펴기' 원형 아이콘 버튼 ---------- */
+/* 헤더 한 줄 순서: 다이어리 → 시간표(ttDateClock) → 있는 구역 펴기(⌃⌄) → 일정 추가(+).
+   다이어리 버튼과 같은 흰 바탕·1px 선·원형에 #333d4b 선 아이콘을 씁니다. */
+html body .mobileSelectedDayHead .mobileNonEmptyExpandBtn{
+  width:28px !important;height:28px !important;min-width:28px !important;min-height:28px !important;
+  padding:0 !important;margin:0 !important;
+  display:grid !important;place-items:center !important;
+  border:1px solid var(--as-line) !important;border-radius:50% !important;
+  background:#fff !important;color:#333d4b !important;
+  box-shadow:var(--as-shadow-sm) !important;
+  font-size:0 !important;line-height:1 !important;
+  -webkit-tap-highlight-color:transparent;touch-action:manipulation;
+}
+html body .mobileSelectedDayHead .mobileNonEmptyExpandBtn:hover{background:#f7f8fa !important;}
+html body .mobileSelectedDayHead .mobileNonEmptyExpandBtn:active{transform:scale(.94);}
+html body .mobileSelectedDayHead .mobileNonEmptyExpandBtn svg.mobileNonEmptyExpandGlyph{
+  width:18px !important;height:18px !important;display:block !important;pointer-events:none;
+}
+@media(max-width:380px){
+  html body .mobileSelectedDayHead{gap:3px !important;}
+  html body .mobileSelectedDayHead>div>b{font-size:14px !important;}
+  html body .mobileDayTotal{font-size:9px !important;}
+}
+@media(max-width:359px){
+  html body .mobileSelectedDayHead .mobileNonEmptyExpandBtn{width:26px !important;height:26px !important;min-width:26px !important;min-height:26px !important;}
+  html body .mobileSelectedDayHead .mobileNonEmptyExpandBtn svg.mobileNonEmptyExpandGlyph{width:16px !important;height:16px !important;}
+  html body .mobileSelectedDayHead .mobileDiaryBtn{width:26px !important;height:26px !important;min-width:26px !important;}
+  html body .mobileSelectedDayHead .ttDateClock{width:26px !important;height:26px !important;min-width:26px !important;min-height:26px !important;flex-basis:26px !important;}
+  html body .mobileSelectedDayHead .ttDateClock svg.ttDateClockGlyph{width:16px !important;height:16px !important;}
+}
 }
 
 </style>
