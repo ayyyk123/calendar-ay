@@ -488,7 +488,7 @@ export function createTimetableFeature({getState,save,buildOccurrenceMap,getCurs
   }
   function injectIcons(){
     const main=document.querySelector('#main');if(!main)return;
-    const insert=(container,date,insideButton=false)=>{
+    const insert=(container,date,insideButton=false,before=null)=>{
       if(!container || !/^\d{4}-\d{2}-\d{2}$/.test(date)||container.querySelector(`[data-tt-date="${date}"]`))return;
       const b=document.createElement(insideButton?'span':'button');
       if(!insideButton)b.type='button';else{b.setAttribute('role','button');b.tabIndex=0;}
@@ -498,14 +498,14 @@ export function createTimetableFeature({getState,save,buildOccurrenceMap,getCurs
       b.addEventListener('click',click);
       b.addEventListener('dblclick',e=>{e.preventDefault();e.stopPropagation();});
       b.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){click(e);}});
-      container.appendChild(b);
+      if(before&&before.parentNode===container) container.insertBefore(b,before); else container.appendChild(b);
     };
     main.querySelectorAll('.unifiedDateHead[data-unified-head-date]').forEach(el=>insert(el.querySelector('.unifiedDateLine')||el,el.dataset.unifiedHeadDate));
     main.querySelectorAll('.scheduleDateHead[data-dropdate]').forEach(el=>insert(el.querySelector('.dateHeadRight')||el,el.dataset.dropdate));
     main.querySelectorAll('.cell[data-dropdate]').forEach(el=>insert(el.querySelector('.monthHeadRight')||el,el.dataset.dropdate));
     main.querySelectorAll('.multiCompactCell[data-dropdate]').forEach(el=>insert(el.querySelector('.multiCompactDate')||el,el.dataset.dropdate));
     main.querySelectorAll('.mobileDayTab[data-mobile-date]').forEach(el=>insert(el,el.dataset.mobileDate,true));
-    const mobile=main.querySelector('.mobileSelectedDayHead');if(mobile){const date=main.querySelector('.mobileDayTab.selected')?.dataset.mobileDate;insert(mobile,date);}
+    const mobile=main.querySelector('.mobileSelectedDayHead');if(mobile){const date=main.querySelector('.mobileDayTab.selected')?.dataset.mobileDate;insert(mobile,date,false,mobile.querySelector('.mobileNonEmptyExpandBtn')||mobile.querySelector('.mobileAddEvent'));}
     const day=main.querySelector('.dayCompactTop');if(day)insert(day.querySelector('.dayCompactRight')||day,getCursorDate());
     main.querySelectorAll('.listDate').forEach(el=>{const date=(el.textContent||'').match(/^\d{4}-\d{2}-\d{2}/)?.[0];if(date)insert(el,date);});
   }
