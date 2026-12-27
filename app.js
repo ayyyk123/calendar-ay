@@ -1,6 +1,6 @@
-import { initPrivacyLock } from './privacy-lock.js?v=2.198';
-import { createTimetableFeature, defaultTimetable, normalizeTimetable } from './timetable.js?v=2.198';
-import { createEventPhotoManager, normalizeEventPhotos } from './event-photos.js?v=2.198';
+import { initPrivacyLock } from './privacy-lock.js?v=2.199';
+import { createTimetableFeature, defaultTimetable, normalizeTimetable } from './timetable.js?v=2.199';
+import { createEventPhotoManager, normalizeEventPhotos } from './event-photos.js?v=2.199';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
 import {
   getAuth, setPersistence, browserLocalPersistence, onAuthStateChanged,
@@ -95,7 +95,7 @@ function normalizeHeaderGoalColors(raw,goalCount){
 }
 
 const defaultState = () => ({
-  version: '2.198',
+  version: '2.199',
   calendars: [
     {id:'work',name:'아도라블',color:'#bfe8c9',order:1,period:'오전',capacity:5,capacityUnknown:false,capacityByDay:Object.fromEntries([0,1,2,3,4,5,6].map(d=>[d,{hours:d===0||d===6?0:5,unknown:false}])),parentId:''},
     {id:'personal',name:'개인업무',color:'#d9d9d9',order:2,period:'오후',capacity:3,capacityUnknown:false,capacityByDay:Object.fromEntries([0,1,2,3,4,5,6].map(d=>[d,{hours:d===0||d===6?0:3,unknown:false}])),parentId:''},
@@ -455,7 +455,7 @@ function normalizeState(raw){
     }
   });
   return {
-    version: '2.198',
+    version: '2.199',
     calendars,
     timetable: normalizeTimetable(s.timetable),
     trash: Array.isArray(s.trash) ? s.trash.filter(x=>x && x.id && x.type && x.title && x.deletedAt).slice(0,50).map(x=>({...x})) : [],
@@ -824,11 +824,144 @@ function queueRemoteSave(){
   clearTimeout(saveTimer);
   if(syncReady)saveTimer=setTimeout(()=>writeRemoteNow('save'),350);
 }
+// v2.199 · 방금 저장·수정한 항목 빠른 수정 바(화면 아래 컴팩트 바).
+// 저장 직후 최근 1건을 따로 띄워 [수정]으로 바로 편집 창을 엽니다.
+// 데이터 저장 구조·Firebase 경로·계산 로직과는 무관한 화면 요소만 추가합니다.
+const QUICK_EDIT_VISIBLE_MS=15000, QUICK_EDIT_RESUME_MS=6000, QUICK_EDIT_DELETED_MS=3000;
+let quickEditTarget=null, quickEditTimer=0, quickEditPausedFor=null, quickEditDeleted=false;
+let quickEditBarEl=null;
+const quickEditShortDate=value=>/^\d{4}-\d{2}-\d{2}$/.test(String(value||''))?`${Number(value.slice(5,7))}/${Number(value.slice(8,10))}`:'';
+function quickEditResolve(target){
+  if(!target) return null;
+  const id=String(target.id||'');
+  if(target.type==='event'){
+    const ev=state.events.find(x=>String(x.id)===id);
+    if(!ev) return null;
+    const occ=target.occurrence||ev.date||'';
+    if(occ && Array.isArray(ev.excludedDates) && ev.excludedDates.includes(occ)) return null;
+    return {title:ev.title||'(제목 없음)', dateLabel:quickEditShortDate(occ), fullDate:occ};
+  }
+  if(target.type==='fixed'){
+    const f=(state.fixed||[]).find(x=>String(x.id)===id); if(!f) return null;
+    return {title:f.name||'(제목 없음)', dateLabel:'날짜 지정 업무'};
+  }
+  if(target.type==='flexible'){
+    const f=(state.flexible||[]).find(x=>String(x.id)===id); if(!f) return null;
+    return {title:f.name||'(제목 없음)', dateLabel:'시간날때 업무'};
+  }
+  if(target.type==='purchase'){
+    const p=(state.purchases||[]).find(x=>String(x.id)===id); if(!p) return null;
+    return {title:p.name||'(제목 없음)', dateLabel:'구매 항목'};
+  }
+  if(target.type==='diary'){
+    const d=state.diary?.[target.date]; if(!d||!String(d.text||'').trim()) return null;
+    const first=String(d.text).trim().split(/\r?\n/)[0].trim();
+    return {title:first, dateLabel:quickEditShortDate(target.date), fullDate:target.date};
+  }
+  return null;
+}
+function quickEditBar(){
+  if(quickEditBarEl && document.body.contains(quickEditBarEl)) return quickEditBarEl;
+  let el=document.getElementById('quickEditBar');
+  if(!el){
+    el=document.createElement('div');
+    el.id='quickEditBar'; el.className='quickEditBar'; el.setAttribute('role','region');
+    el.setAttribute('aria-label','방금 저장한 항목 바로 수정'); el.setAttribute('aria-hidden','true');
+    el.innerHTML='<span class="quickEditBadge">방금 저장</span><span class="quickEditInfo"><span class="quickEditDate"></span><b class="quickEditTitle"></b></span><button type="button" class="quickEditOpen" title="바로 수정">수정</button><button type="button" class="quickEditClose" aria-label="최근 항목 표시 닫기" title="닫기">✕</button>';
+    document.body.appendChild(el);
+    const pause=()=>{ if(quickEditDeleted) return; clearTimeout(quickEditTimer); };
+    const resume=()=>{ if(quickEditDeleted) return; if(quickEditTarget && !quickEditPausedFor) armQuickEditTimer(QUICK_EDIT_RESUME_MS); };
+    el.addEventListener('pointerdown',pause);
+    el.addEventListener('pointerenter',pause);
+    el.addEventListener('pointerleave',resume);
+    el.addEventListener('focusin',pause);
+    el.addEventListener('focusout',()=>setTimeout(()=>{ if(quickEditDeleted) return; if(quickEditTarget && !quickEditPausedFor && !el.contains(document.activeElement)) armQuickEditTimer(QUICK_EDIT_RESUME_MS); },0));
+    el.querySelector('.quickEditClose').addEventListener('click',e=>{ e.preventDefault(); e.stopPropagation(); hideQuickEditBar(); });
+    el.querySelector('.quickEditOpen').addEventListener('click',e=>{
+      e.preventDefault(); e.stopPropagation();
+      if(!quickEditTarget) return;
+      if(!quickEditResolve(quickEditTarget)){ markQuickEditDeleted(); return; }
+      clearTimeout(quickEditTimer);
+      quickEditPausedFor=quickEditTarget;
+      openQuickEditTarget(quickEditTarget);
+    });
+  }
+  quickEditBarEl=el;
+  return el;
+}
+function armQuickEditTimer(ms){
+  clearTimeout(quickEditTimer);
+  quickEditTimer=setTimeout(()=>{ if(!quickEditPausedFor) hideQuickEditBar(); },ms);
+}
+function hideQuickEditBar(){
+  clearTimeout(quickEditTimer);
+  const el=document.getElementById('quickEditBar');
+  if(el){ el.classList.remove('show'); el.setAttribute('aria-hidden','true'); }
+  document.body.classList.remove('quickEditBarShown');
+  quickEditTarget=null; quickEditPausedFor=null; quickEditDeleted=false;
+}
+function markQuickEditDeleted(){
+  if(!quickEditTarget || quickEditDeleted) return;
+  quickEditDeleted=true;
+  const el=quickEditBar();
+  el.classList.add('deleted','show'); el.setAttribute('aria-hidden','false');
+  el.querySelector('.quickEditBadge').textContent='삭제됨';
+  const d=el.querySelector('.quickEditDate'); d.textContent=''; d.hidden=true;
+  const t=el.querySelector('.quickEditTitle'); t.textContent='이미 삭제된 항목이라 수정할 수 없어요'; t.title='';
+  const openBtn=el.querySelector('.quickEditOpen'); openBtn.hidden=true;
+  document.body.classList.add('quickEditBarShown');
+  quickEditPausedFor=null;
+  clearTimeout(quickEditTimer);
+  quickEditTimer=setTimeout(()=>hideQuickEditBar(),QUICK_EDIT_DELETED_MS);
+}
+function quickEditValidate(){
+  if(!quickEditTarget || quickEditDeleted) return;
+  if(quickEditResolve(quickEditTarget)) return;
+  markQuickEditDeleted();
+}
+function showQuickEditBar(target){
+  if(!target || !quickEditResolve(target)) return;
+  quickEditTarget={...target, id:String(target.id||'')};
+  quickEditPausedFor=null; quickEditDeleted=false;
+  const el=quickEditBar();
+  const info=quickEditResolve(quickEditTarget);
+  el.classList.remove('deleted');
+  el.querySelector('.quickEditBadge').textContent=quickEditTarget.isNew?'방금 저장':'방금 수정';
+  const d=el.querySelector('.quickEditDate'); d.textContent=info.dateLabel||''; d.hidden=!info.dateLabel;
+  const t=el.querySelector('.quickEditTitle'); t.textContent=info.title||'(제목 없음)'; t.title=info.title||'';
+  const openBtn=el.querySelector('.quickEditOpen'); openBtn.hidden=false;
+  el.classList.remove('show'); void el.offsetWidth;
+  el.classList.add('show'); el.setAttribute('aria-hidden','false');
+  document.body.classList.add('quickEditBarShown');
+  armQuickEditTimer(QUICK_EDIT_VISIBLE_MS);
+}
+function showQuickEditAfterSave(type,id,opts={}){
+  if(!id) return;
+  showQuickEditBar({type, id, occurrence:opts.occurrence||'', date:opts.date||'', isNew:!!opts.isNew});
+}
+function openQuickEditTarget(target){
+  const info=quickEditResolve(target); if(!info){ markQuickEditDeleted(); return; }
+  if(target.type==='event') openEvent(target.occurrence||info.fullDate||'', target.id);
+  else if(target.type==='fixed') openFixed(target.id);
+  else if(target.type==='flexible') openFlexible(target.id);
+  else if(target.type==='purchase') openPurchase(target.id);
+  else if(target.type==='diary') openDiary(target.date);
+}
+['eventDlg','fixedDlg','flexibleDlg','purchaseDlg','diaryDlg'].forEach(id=>{
+  const d=document.getElementById(id);
+  d?.addEventListener('close',()=>{
+    if(quickEditPausedFor && quickEditPausedFor===quickEditTarget){
+      quickEditPausedFor=null;
+      if(quickEditTarget && !quickEditDeleted && quickEditResolve(quickEditTarget)) armQuickEditTimer(QUICK_EDIT_RESUME_MS);
+    }
+  });
+});
 function save({rerender=true}={}){
   // Mark pending before persisting the payload, so a failed/cloud-offline save is recoverable.
   queueRemoteSave();
   saveLocal();
   if(rerender)render();
+  else quickEditValidate();
 }
 
 // v2.130 · 최근 삭제 내역: 기존 엔티티는 원래 컬렉션에서만 삭제하고
@@ -6949,6 +7082,7 @@ function render(forceStartup=false){
   const sidebar2=$('#sidebar'), main2=$('#main');
   if(sidebar2){ sidebar2.scrollTop=keep.sidebarTop; sidebar2.scrollLeft=keep.sidebarLeft; }
   if(main2){ main2.scrollTop=keep.mainTop; main2.scrollLeft=keep.mainLeft; }
+  quickEditValidate();
 }
 
 function timedHoursFromForm(){
@@ -7597,6 +7731,7 @@ function applyWholeRecurringFormEdit(old,obj,occ,target,ruleEdited){
   };
   Object.assign(old,obj,{...records,date:movedDate,endDate:movedEndDate,
     repeatRule:ruleEdited?obj.repeatRule:movedRule});
+  return {id:old.id, date:target||occ};
 }
 let pendingRepeatEdit=null;
 function repeatEditOccurrenceOnly(old,obj,occ){
@@ -7616,12 +7751,13 @@ function repeatEditOccurrenceOnly(old,obj,occ){
   const detached={...structuredClone(old),...structuredClone(obj),id:uid(),date:targetDate,endDate:targetEnd,repeat:'none',repeatRule:null,excludedDates:[],done,doneDates:[],paymentDelivered:delivered,paymentDeliveredDates:[],skipDates:skipped?[targetDate]:[],checklistDoneByDate:doneIds.length?{[targetDate]:doneIds}:{},orderByDate:{},repeatOrder:0,fixedId:null,detachedFromRepeatId:old.id,detachedOccurrence:occ};
   detached.carryoverHistory=[];
   state.events.push(detached);
+  return {id:detached.id, date:detached.date, isNew:false};
 }
 function repeatEditFuture(old,obj,occ){
   if(occ<=old.date){
     const idx=state.events.findIndex(x=>x.id===old.id);
     state.events[idx]={...old,...obj};
-    return;
+    return {id:old.id, date:obj.date||old.date, isNew:false};
   }
   const formSpan=Math.max(0,diffDays(obj.date,obj.endDate||obj.date));
   const delta=diffDays(old.date,obj.date);
@@ -7652,6 +7788,7 @@ function repeatEditFuture(old,obj,occ){
   old.checklistDoneByDate=Object.fromEntries(Object.entries(old.checklistDoneByDate||{}).filter(([k])=>k<occ));
   old.orderByDate=Object.fromEntries(Object.entries(old.orderByDate||{}).filter(([k])=>k<occ));
   state.events.push(future);
+  return {id:future.id, date:future.date, isNew:false};
 }
 
 // v2.94: 사이드바에서 수정한 반복업무는 '지정일 이후'에만 적용합니다.
@@ -7689,7 +7826,7 @@ function applySidebarSeriesEditFromDate(old,formObj,from,ruleEdited=false){
       carryoverHistory:old.carryoverHistory||[]
     };
     Object.assign(old,clone,records);
-    return true;
+    return {id:old.id, date:old.date, isNew:false};
   }
   const originalRule=normalizedRule(old);
   const beforeDate=ds(add(parse(from),-1));
@@ -7737,11 +7874,12 @@ function applySidebarSeriesEditFromDate(old,formObj,from,ruleEdited=false){
     }
   }
   state.events.push(future);
-  return true;
+  return {id:future.id, date:future.date, isNew:false};
 }
-function finishRepeatEdit(){
+function finishRepeatEdit(target=null){
   pendingRepeatEdit=null; activeEventOccurrence=null; sidebarSeriesEditActive=false;
-  finishEventEditorSave({repeatDialog:true});
+  const quickEdit=target&&target.id?{type:'event', id:target.id, occurrence:target.date||'', isNew:!!target.isNew}:null;
+  finishEventEditorSave({repeatDialog:true, quickEdit});
 }
 function requestRepeatEditScope(old,obj,chosenDate,ruleEdited=false){
   const occ=activeEventOccurrence||old.date;
@@ -7821,7 +7959,7 @@ function restoreWorkBoardPosition(snapshot){
 }
 // Use the position from before showModal (not after the browser has moved focus).
 // All save paths, including repeat-scope dialogs, must go through the same finish.
-function finishEventEditorSave({repeatDialog=false,write=true}={}){
+function finishEventEditorSave({repeatDialog=false,write=true,quickEdit=null}={}){
   const position=eventEditorWorkPosition||snapshotWorkBoardPosition();
   eventEditorWorkPosition=null;
   if(repeatDialog)closeDialog($('#repeatEditDlg'));
@@ -7834,6 +7972,7 @@ function finishEventEditorSave({repeatDialog=false,write=true}={}){
     restoreWorkBoardPosition(position);
   }
   if(write)save();
+  if(write && quickEdit && quickEdit.id) showQuickEditAfterSave(quickEdit.type||'event', quickEdit.id, quickEdit);
   restoreWorkBoardPosition(position);
 }
 $('#eventForm').onsubmit=async e=>{
@@ -7957,31 +8096,33 @@ $('#eventForm').onsubmit=async e=>{
     requestRepeatEditScope(old,obj,chosenDate,changedRepeatRule);
     return;
   }
+  const isNewEvent=!id;
   if(id) state.events[state.events.findIndex(x=>x.id===id)]={...old,...obj}; else state.events.push(obj);
   const savedEvent=state.events.find(x=>x.id===eventId);
   if(savedEvent?.mergedPlacementSourceIds?.length)setMergedManualCompletion(savedEvent,!!savedEvent.done);
-  activeEventOccurrence=null; finishEventEditorSave();
+  const savedOccurrence=savedEvent?.date||chosenDate;
+  activeEventOccurrence=null; finishEventEditorSave({quickEdit:{type:'event',id:eventId,occurrence:savedOccurrence,isNew:isNewEvent}});
 };
 $('#sidebarApplySave').onclick=()=>{
   const p=pendingRepeatEdit, old=p&&state.events.find(x=>x.id===p.id);
   if(!p||!old||!p.sidebar)return;
   const from=$('#sidebarApplyStartDate').value;
-  if(applySidebarSeriesEditFromDate(old,p.obj,from,p.ruleEdited)) finishRepeatEdit();
+  const target=applySidebarSeriesEditFromDate(old,p.obj,from,p.ruleEdited);
+  if(target) finishRepeatEdit(target===true?null:target);
 };
 $('#editOccurrenceOnly').onclick=()=>{
   const p=pendingRepeatEdit, old=p&&state.events.find(x=>x.id===p.id); if(!p||!old) return;
-  repeatEditOccurrenceOnly(old,p.obj,p.occ); finishRepeatEdit();
+  const target=repeatEditOccurrenceOnly(old,p.obj,p.occ); finishRepeatEdit(target);
 };
 $('#editFutureSeries').onclick=()=>{
   const p=pendingRepeatEdit, old=p&&state.events.find(x=>x.id===p.id); if(!p||!old) return;
-  if(p.occ<=old.date) applyWholeRecurringFormEdit(old,p.obj,p.occ,p.chosenDate,p.ruleEdited);
-  else repeatEditFuture(old,p.obj,p.occ);
-  finishRepeatEdit();
+  const target=p.occ<=old.date?applyWholeRecurringFormEdit(old,p.obj,p.occ,p.chosenDate,p.ruleEdited):repeatEditFuture(old,p.obj,p.occ);
+  finishRepeatEdit(target);
 };
 $('#editWholeSeries').onclick=()=>{
   const p=pendingRepeatEdit, old=p&&state.events.find(x=>x.id===p.id); if(!p||!old) return;
-  applyWholeRecurringFormEdit(old,p.obj,p.occ,p.chosenDate,p.ruleEdited);
-  finishRepeatEdit();
+  const target=applyWholeRecurringFormEdit(old,p.obj,p.occ,p.chosenDate,p.ruleEdited);
+  finishRepeatEdit(target);
 };
 $('#cancelRepeatEdit').onclick=()=>{ pendingRepeatEdit=null; sidebarSeriesEditActive=false; closeDialog($('#repeatEditDlg')); };
 $('#cancelEvent').onclick=()=>{
@@ -8076,6 +8217,7 @@ $('#copyEvent').onclick=()=>{
   const id=$('#eid').value, src=state.events.find(x=>x.id===id); if(!src) return;
   const copy={...structuredClone(src),id:uid(),title:`${src.title} 복사`,done:false,doneDates:[],skipDates:[],checklistDoneByDate:{},orderByDate:{},repeatOrder:0,fixedId:null,flexibleId:null,carryoverCount:0,carryoverFromDate:'',carryoverRootId:'',carryoverParentId:'',carryoverHistory:[]};
   state.events.push(copy); activeEventOccurrence=null; closeDialog($('#eventDlg')); save();
+  showQuickEditAfterSave('event', copy.id, {occurrence:copy.date, isNew:true});
 };
 
 function openCarryoverDialog(){
@@ -8118,7 +8260,7 @@ $('#carryForm').onsubmit=e=>{
   // 반복일정이면 해당 발생일만 완료되고, 반복 시리즈의 다른 날짜에는 영향을 주지 않는다.
   setOccurrenceDoneState(src,fromDate,true);
   state.events.push(child);
-  closeDialog($('#carryDlg')); activeEventOccurrence=null; finishEventEditorSave();
+  closeDialog($('#carryDlg')); activeEventOccurrence=null; finishEventEditorSave({quickEdit:{type:'event',id:childId,occurrence:toDate,isNew:true}});
 };
 $('#addPurchase').onclick=()=>openPurchase('');
 let activePurchaseCompleteId='';
@@ -8147,7 +8289,7 @@ $('#cancelPurchaseComplete').onclick=()=>{ activePurchaseCompleteId=''; closeDia
 $('#closePurchaseHistory').onclick=()=>closeDialog($('#purchaseHistoryDlg'));
 
 $('#togglePurchase').onclick=()=>{ state.settings.fixedPanelsCollapsed.purchase=!state.settings.fixedPanelsCollapsed.purchase; save(); };
-$('#purchaseForm').onsubmit=e=>{ e.preventDefault(); const id=$('#purchaseId').value, old=state.purchases.find(x=>x.id===id), maxOrder=(state.purchases||[]).reduce((m,p)=>Math.max(m,Number(p.order)||0),-1), obj={id:id||uid(),name:$('#purchaseName').value.trim(),qty:Math.max(1,Number($('#purchaseQty').value)||1),dueDate:$('#purchaseDueDate').value||'',memo:$('#purchaseMemo').value,done:false,createdAt:old?.createdAt||new Date().toISOString(),order:old?.order??(maxOrder+1)}; if(!obj.name) return; if(id) state.purchases[state.purchases.findIndex(x=>x.id===id)]=obj; else state.purchases.push(obj); closeDialog($('#purchaseDlg')); save(); };
+$('#purchaseForm').onsubmit=e=>{ e.preventDefault(); const id=$('#purchaseId').value, old=state.purchases.find(x=>x.id===id), maxOrder=(state.purchases||[]).reduce((m,p)=>Math.max(m,Number(p.order)||0),-1), obj={id:id||uid(),name:$('#purchaseName').value.trim(),qty:Math.max(1,Number($('#purchaseQty').value)||1),dueDate:$('#purchaseDueDate').value||'',memo:$('#purchaseMemo').value,done:false,createdAt:old?.createdAt||new Date().toISOString(),order:old?.order??(maxOrder+1)}; if(!obj.name) return; const isNew=!id; if(id) state.purchases[state.purchases.findIndex(x=>x.id===id)]=obj; else state.purchases.push(obj); closeDialog($('#purchaseDlg')); save(); showQuickEditAfterSave('purchase', obj.id, {isNew}); };
 $('#cancelPurchase').onclick=()=>closeDialog($('#purchaseDlg'));
 $('#deletePurchase').onclick=()=>{ const id=$('#purchaseId').value; if(id&&confirm('이 구매항목을 삭제할까요?')){ trashLog('purchase',state.purchases.find(x=>x.id===id),state.purchases.find(x=>x.id===id)?.name||'구매 항목'); state.purchases=state.purchases.filter(x=>x.id!==id); closeDialog($('#purchaseDlg')); save(); } };
 $('#anniversaryCountEnabled').addEventListener('change',()=>{if($('#anniversaryCountEnabled').checked && $('#repeat').value==='none'){$('#repeat').value='yearly';handleRepeatTypeChange();}});
@@ -8360,7 +8502,9 @@ function openFixed(id){
 }
 $('#fixedForm').onsubmit=e=>{
   e.preventDefault(); const id=$('#fid').value, old=state.fixed.find(x=>x.id===id), obj={id:id||uid(),name:$('#fname').value.trim(),important:$('#fimportant').checked,calId:$('#fcal').value,hours:getDurationInputs('f'),noDuration:$('#fnoDuration').checked,memo:$('#fmemo').value,checklist:checklistFromText($('#fchecklistText').value,old?.checklist||[])};
+  const isNew=!id;
   if(id) state.fixed[state.fixed.findIndex(x=>x.id===id)]=obj; else state.fixed.push(obj); closeDialog($('#fixedDlg')); save();
+  showQuickEditAfterSave('fixed', obj.id, {isNew});
 };
 $('#fnoDuration').onchange=()=>updateDurationUI('f');
 $('#cancelFixed').onclick=()=>closeDialog($('#fixedDlg'));
@@ -8379,8 +8523,10 @@ $('#flexibleForm').onsubmit=e=>{
   const obj={id:id||uid(),name:$('#flexname').value.trim(),important:$('#fleximportant').checked,calId:$('#flexcal').value,hours:getDurationInputs('flex'),noDuration:$('#flexnoDuration').checked,memo:$('#flexmemo').value,checklist:checklistFromText($('#flexchecklistText').value,old?.checklist||[])};
   if(!obj.name) return;
   state.flexible=Array.isArray(state.flexible)?state.flexible:[];
+  const isNew=!id;
   if(id) state.flexible[state.flexible.findIndex(x=>x.id===id)]=obj; else state.flexible.push(obj);
   closeDialog($('#flexibleDlg')); save();
+  showQuickEditAfterSave('flexible', obj.id, {isNew});
 };
 $('#flexnoDuration').onchange=()=>updateDurationUI('flex');
 $('#cancelFlexible').onclick=()=>closeDialog($('#flexibleDlg'));
@@ -8395,7 +8541,7 @@ function openDiary(date){
   $('#diaryDate').value=date; $('#diaryTitle').textContent=`다이어리 · ${date}`; $('#diaryText').value=state.diary[date]?.text||'';
   $('#deleteDiary').style.visibility=state.diary[date]?.text?'visible':'hidden'; openDialog($('#diaryDlg'));
 }
-$('#diaryForm').onsubmit=e=>{ e.preventDefault(); const date=$('#diaryDate').value,text=$('#diaryText').value.trim(); if(text) state.diary[date]={text,updatedAt:new Date().toISOString()}; else if(state.diary[date]){trashLog('diary',{date,value:structuredClone(state.diary[date])},'다이어리',date);delete state.diary[date];} closeDialog($('#diaryDlg')); save(); };
+$('#diaryForm').onsubmit=e=>{ e.preventDefault(); const date=$('#diaryDate').value,text=$('#diaryText').value.trim(),hadEntry=!!state.diary[date]; if(text) state.diary[date]={text,updatedAt:new Date().toISOString()}; else if(state.diary[date]){trashLog('diary',{date,value:structuredClone(state.diary[date])},'다이어리',date);delete state.diary[date];} closeDialog($('#diaryDlg')); save(); if(text) showQuickEditAfterSave('diary', date, {date, isNew:!hadEntry}); };
 $('#cancelDiary').onclick=()=>closeDialog($('#diaryDlg'));
 $('#deleteDiary').onclick=()=>{ const date=$('#diaryDate').value; if(state.diary[date]&&confirm('이 날짜의 다이어리를 삭제할까요?')){trashLog('diary',{date,value:structuredClone(state.diary[date])},'다이어리',date);delete state.diary[date];closeDialog($('#diaryDlg'));save();} };
 
@@ -9138,7 +9284,7 @@ function downloadBackup(){
   const now=new Date();
   const payload={
     type:'my-calendar-backup',
-    appVersion:'2.198',
+    appVersion:'2.199',
     exportedAt:now.toISOString(),
     accountEmail:currentUser.email||'',
     state
