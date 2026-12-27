@@ -2191,10 +2191,22 @@ html body .mobileSelectedDayHead .ttDateClock{
   min-height:0 !important;
   font-size:11px !important;
 }
+/* v2.198 — 모바일 날짜 헤더의 시간표(시계) 버튼도 다이어리·있는 구역 펴기와 같은 28×28 원형 버튼으로 통일 */
 html body .mobileSelectedDayHead .ttDateClock{
-  width:26px !important;height:26px !important;
-  border:0 !important;background:transparent !important;box-shadow:none !important;
-  justify-self:end !important;
+  width:28px !important;height:28px !important;min-width:28px !important;min-height:28px !important;flex:0 0 28px !important;
+  padding:0 !important;margin:0 !important;
+  display:inline-flex !important;align-items:center !important;justify-content:center !important;
+  border:1px solid var(--as-line) !important;border-radius:50% !important;
+  background:#fff !important;color:#333d4b !important;
+  box-shadow:var(--as-shadow-sm) !important;
+  font-size:0 !important;line-height:1 !important;
+  justify-self:center !important;
+  -webkit-tap-highlight-color:transparent;touch-action:manipulation;
+}
+html body .mobileSelectedDayHead .ttDateClock:hover{background:#f7f8fa !important;}
+html body .mobileSelectedDayHead .ttDateClock:active{transform:scale(.94);}
+html body .mobileSelectedDayHead .ttDateClock svg.ttDateClockGlyph{
+  width:18px !important;height:18px !important;display:block !important;pointer-events:none;
 }
 html body .mobileDiaryBtn.hasDiary{ background:var(--as-primary-soft) !important; border-color:transparent !important; }
 html body .mobileAddEvent{
@@ -2895,6 +2907,9 @@ html body .mobileSelectedDayHead .mobileNonEmptyExpandBtn svg.mobileNonEmptyExpa
 @media(max-width:359px){
   html body .mobileSelectedDayHead .mobileNonEmptyExpandBtn{width:26px !important;height:26px !important;min-width:26px !important;min-height:26px !important;}
   html body .mobileSelectedDayHead .mobileNonEmptyExpandBtn svg.mobileNonEmptyExpandGlyph{width:16px !important;height:16px !important;}
+  html body .mobileSelectedDayHead .mobileDiaryBtn{width:26px !important;height:26px !important;min-width:26px !important;}
+  html body .mobileSelectedDayHead .ttDateClock{width:26px !important;height:26px !important;min-width:26px !important;min-height:26px !important;flex-basis:26px !important;}
+  html body .mobileSelectedDayHead .ttDateClock svg.ttDateClockGlyph{width:16px !important;height:16px !important;}
 }
 }
 

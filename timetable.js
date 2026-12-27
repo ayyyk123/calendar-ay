@@ -492,7 +492,11 @@ export function createTimetableFeature({getState,save,buildOccurrenceMap,getCurs
       if(!container || !/^\d{4}-\d{2}-\d{2}$/.test(date)||container.querySelector(`[data-tt-date="${date}"]`))return;
       const b=document.createElement(insideButton?'span':'button');
       if(!insideButton)b.type='button';else{b.setAttribute('role','button');b.tabIndex=0;}
-      b.className='ttDateClock';b.textContent='🕒';b.dataset.ttDate=date;
+      b.className='ttDateClock';b.dataset.ttDate=date;
+      // 모바일 날짜 헤더의 시간표 버튼만 다이어리·있는 구역 펴기와 같은 선 아이콘(시계 SVG)으로 표시합니다. PC·월간·목록의 🕒는 그대로입니다.
+      if(container.classList.contains('mobileSelectedDayHead')){
+        b.innerHTML='<svg class="ttDateClockGlyph" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3.4 2"/></svg>';
+      }else b.textContent='🕒';
       b.setAttribute('aria-label',`${date} 시간표 보기`);b.title=`${date} 시간표 보기`;
       const click=e=>{e.preventDefault();e.stopImmediatePropagation();e.stopPropagation();openDay(date);};
       b.addEventListener('click',click);
