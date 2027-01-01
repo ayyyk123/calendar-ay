@@ -1,6 +1,6 @@
-import { initPrivacyLock } from './privacy-lock.js?v=2.202';
-import { createTimetableFeature, defaultTimetable, normalizeTimetable } from './timetable.js?v=2.202';
-import { createEventPhotoManager, normalizeEventPhotos } from './event-photos.js?v=2.202';
+import { initPrivacyLock } from './privacy-lock.js?v=2.203';
+import { createTimetableFeature, defaultTimetable, normalizeTimetable } from './timetable.js?v=2.203';
+import { createEventPhotoManager, normalizeEventPhotos } from './event-photos.js?v=2.203';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
 import {
   getAuth, setPersistence, browserLocalPersistence, onAuthStateChanged,
@@ -95,7 +95,7 @@ function normalizeHeaderGoalColors(raw,goalCount){
 }
 
 const defaultState = () => ({
-  version: '2.202',
+  version: '2.203',
   calendars: [
     {id:'work',name:'아도라블',color:'#bfe8c9',order:1,period:'오전',capacity:5,capacityUnknown:false,capacityByDay:Object.fromEntries([0,1,2,3,4,5,6].map(d=>[d,{hours:d===0||d===6?0:5,unknown:false}])),parentId:''},
     {id:'personal',name:'개인업무',color:'#d9d9d9',order:2,period:'오후',capacity:3,capacityUnknown:false,capacityByDay:Object.fromEntries([0,1,2,3,4,5,6].map(d=>[d,{hours:d===0||d===6?0:3,unknown:false}])),parentId:''},
@@ -455,7 +455,7 @@ function normalizeState(raw){
     }
   });
   return {
-    version: '2.202',
+    version: '2.203',
     calendars,
     timetable: normalizeTimetable(s.timetable),
     trash: Array.isArray(s.trash) ? s.trash.filter(x=>x && x.id && x.type && x.title && x.deletedAt).slice(0,50).map(x=>({...x})) : [],
@@ -4697,23 +4697,31 @@ function mobileNonEmptyExpandMessage(nonEmptyCount,emptyCollapsedCount,label){
 // v2.201 · '있는 구역 펴기' 상태 아이콘 — 꺼짐(접힘·일부만 펴짐)은 구겨진 종이,
 // 있는 구역이 전부 펴지면 줄 없는 깨끗한 펴진 종이 + 연파랑/파란색으로 바뀝니다.
 // 버튼 모양·aria-pressed만 바꾸며 일정·업무 데이터와 저장 로직은 건드리지 않습니다.
+// v2.203 · 펼칠 구역이 0개인 날은 줄 없는 빈 종이('empty')를 흐린 회색 비활성으로 보여 줍니다.
 function expandPaperIcon(on){
   const attrs='class="expandPaperGlyph" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"';
-  return on
+  return (on===true || on==='empty')
     ? `<svg ${attrs}><rect x="5" y="3.5" width="14" height="17" rx="2"/></svg>`
     : `<svg ${attrs}><path d="M5 10l3-5 5 1 4-2 3 5-1 5 1 4-5 2-4-1-4 1-2-4 1-6z"/><path d="M8 5l3 6-4 5"/><path d="M13 6l-2 5 5 3"/></svg>`;
 }
-function setExpandPaperButtonState(btn,on){
+function setExpandPaperButtonState(btn,on,isEmpty=false){
   if(!btn) return;
-  const want=on?'1':'0';
+  const empty=!!isEmpty;
+  const want=empty?'empty':(on?'1':'0');
   if(btn.dataset.paperState!==want){
     btn.dataset.paperState=want;
+    const glyph=expandPaperIcon(empty?'empty':!!on);
     const current=btn.querySelector('svg.expandPaperGlyph');
-    if(current) current.outerHTML=expandPaperIcon(on);
-    else btn.insertAdjacentHTML('afterbegin',expandPaperIcon(on));
+    if(current) current.outerHTML=glyph;
+    else btn.insertAdjacentHTML('afterbegin',glyph);
   }
-  btn.classList.toggle('is-on',!!on);
-  btn.setAttribute('aria-pressed',on?'true':'false');
+  btn.classList.toggle('is-on',!empty&&!!on);
+  btn.classList.toggle('is-empty',empty);
+  btn.setAttribute('aria-pressed',(!empty&&on)?'true':'false');
+  // v2.203 · 펼칠 구역이 0개인 날은 버튼을 비활성으로 두어 눌러도 아무 일이 없게 합니다.
+  btn.disabled=empty;
+  if(empty) btn.setAttribute('aria-disabled','true');
+  else btn.removeAttribute('aria-disabled');
 }
 function mobileNonEmptyExpandState(root=document){
   const sections=[...(root||document).querySelectorAll('.mobileAgendaSection')];
@@ -4726,14 +4734,17 @@ function syncMobileNonEmptyExpandBtn(root=document){
   const btn=scope.querySelector('.mobileSelectedDayHead .mobileNonEmptyExpandBtn');
   if(!btn) return;
   const st=mobileNonEmptyExpandState(scope);
-  setExpandPaperButtonState(btn,st.on);
-  const nextTitle=st.on?'있는 구역 펴짐':'있는 구역 펴기';
+  const empty=st.nonEmpty===0;
+  setExpandPaperButtonState(btn,st.on,empty);
+  const nextTitle=empty?'펼칠 일정이 없어요':(st.on?'있는 구역 펴짐':'있는 구역 펴기');
   btn.title=nextTitle;btn.setAttribute('aria-label',nextTitle);
 }
 function expandMobileNonEmptySections(){
   const sections=$$('.mobileAgendaSection');
   if(!sections.length) return;
   const nonEmpty=sections.filter(s=>s.dataset.mobileSectionEmpty!=='1');
+  // v2.203 · 펼칠 구역이 0개인 날은 비활성 버튼이라 아무 일도 하지 않습니다.
+  if(!nonEmpty.length){ syncMobileNonEmptyExpandBtn(document); return; }
   const emptyCollapsed=sections.filter(s=>s.dataset.mobileSectionEmpty==='1'&&mobileSectionIsCollapsed(s.dataset.mobileSection,true));
   state.settings.mobileSectionsCollapsed=state.settings.mobileSectionsCollapsed||{};
   let changed=false;
@@ -6525,14 +6536,18 @@ function syncWorkMemoExpandBtn(card){
   if(!card) return;
   const btn=card.querySelector('.wmNonEmptyExpandBtn'); if(!btn) return;
   const st=workMemoNonEmptyExpandState(card);
-  setExpandPaperButtonState(btn,st.on);
+  const empty=st.nonEmpty===0;
+  setExpandPaperButtonState(btn,st.on,empty);
   // v2.202 · 버튼에 보이는 글씨(있는 구역 펴기/펴짐)를 없애고 종이 아이콘만 표시합니다.
   // 상태 안내는 title·aria-label·aria-pressed로만 남깁니다.
-  btn.title=st.on?'업무가 있는 구역이 모두 펴져 있어요':'업무가 있는 구역을 모두 펴요';
-  btn.setAttribute('aria-label',st.on?'업무 있는 구역 모두 펴짐':'업무 있는 구역 모두 펴기');
+  // v2.203 · 펼칠 구역이 0개인 날은 '펼칠 업무가 없어요' 안내와 비활성(흐린 회색) 상태.
+  btn.title=empty?'펼칠 업무가 없어요':(st.on?'업무가 있는 구역이 모두 펴져 있어요':'업무가 있는 구역을 모두 펴요');
+  btn.setAttribute('aria-label',empty?'펼칠 업무가 없어요':(st.on?'업무 있는 구역 모두 펴짐':'업무 있는 구역 모두 펴기'));
 }
 function expandWorkMemoNonEmptySections(card){
   if(!card) return;
+  // v2.203 · 펼칠 구역이 0개인 날은 비활성 버튼이라 아무 일도 하지 않습니다.
+  if(workMemoNonEmptyExpandState(card).nonEmpty===0){ syncWorkMemoExpandBtn(card); return; }
   const sections=workMemoExpandSections(card);
   let nonEmpty=0,emptyCollapsed=0;
   for(const d of sections){
@@ -7067,7 +7082,7 @@ function initWorkMemo(){
     if(btn.hasAttribute('data-wm-compact-prev')){setWorkMemoPopupDate(ds(add(parse(workMemoDate),-1)));return;}
     if(btn.hasAttribute('data-wm-compact-next')){setWorkMemoPopupDate(ds(add(parse(workMemoDate),1)));return;}
     if(btn.dataset.wmPopout){openTodayWorkWindow(btn.dataset.wmPopout);return;}
-    if(btn.dataset.wmExpandNonempty!==undefined){expandWorkMemoNonEmptySections(btn.closest('.wmDayCard'));return;}
+    if(btn.dataset.wmExpandNonempty!==undefined){if(btn.disabled)return;expandWorkMemoNonEmptySections(btn.closest('.wmDayCard'));return;}
     if(btn.dataset.wmCombinedToggle){wmToggleCombinedView(btn.dataset.wmCombinedToggle);return;}
     if(btn.dataset.wmCreate){workMemoCreateTask(btn.dataset.wmCreate);return;}
     if(btn.dataset.wmDirectDateToggle!==undefined){
@@ -9379,7 +9394,7 @@ function downloadBackup(){
   const now=new Date();
   const payload={
     type:'my-calendar-backup',
-    appVersion:'2.202',
+    appVersion:'2.203',
     exportedAt:now.toISOString(),
     accountEmail:currentUser.email||'',
     state
