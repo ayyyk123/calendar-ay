@@ -1,6 +1,6 @@
-import { initPrivacyLock } from './privacy-lock.js?v=2.200';
-import { createTimetableFeature, defaultTimetable, normalizeTimetable } from './timetable.js?v=2.200';
-import { createEventPhotoManager, normalizeEventPhotos } from './event-photos.js?v=2.200';
+import { initPrivacyLock } from './privacy-lock.js?v=2.201';
+import { createTimetableFeature, defaultTimetable, normalizeTimetable } from './timetable.js?v=2.201';
+import { createEventPhotoManager, normalizeEventPhotos } from './event-photos.js?v=2.201';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
 import {
   getAuth, setPersistence, browserLocalPersistence, onAuthStateChanged,
@@ -95,7 +95,7 @@ function normalizeHeaderGoalColors(raw,goalCount){
 }
 
 const defaultState = () => ({
-  version: '2.200',
+  version: '2.201',
   calendars: [
     {id:'work',name:'아도라블',color:'#bfe8c9',order:1,period:'오전',capacity:5,capacityUnknown:false,capacityByDay:Object.fromEntries([0,1,2,3,4,5,6].map(d=>[d,{hours:d===0||d===6?0:5,unknown:false}])),parentId:''},
     {id:'personal',name:'개인업무',color:'#d9d9d9',order:2,period:'오후',capacity:3,capacityUnknown:false,capacityByDay:Object.fromEntries([0,1,2,3,4,5,6].map(d=>[d,{hours:d===0||d===6?0:3,unknown:false}])),parentId:''},
@@ -455,7 +455,7 @@ function normalizeState(raw){
     }
   });
   return {
-    version: '2.200',
+    version: '2.201',
     calendars,
     timetable: normalizeTimetable(s.timetable),
     trash: Array.isArray(s.trash) ? s.trash.filter(x=>x && x.id && x.type && x.title && x.deletedAt).slice(0,50).map(x=>({...x})) : [],
@@ -4694,6 +4694,42 @@ function mobileNonEmptyExpandMessage(nonEmptyCount,emptyCollapsedCount,label){
   const fold=emptyCollapsedCount?` (0건 ${emptyCollapsedCount}개 접힘)`:'';
   return nonEmptyCount?`${label} 있는 구역 ${nonEmptyCount}개 모두 펼쳤어요${fold}`:`${label} 있는 구역이 없어요${fold}`;
 }
+// v2.201 · '있는 구역 펴기' 상태 아이콘 — 꺼짐(접힘·일부만 펴짐)은 구겨진 종이,
+// 있는 구역이 전부 펴지면 줄 없는 깨끗한 펴진 종이 + 연파랑/파란색으로 바뀝니다.
+// 버튼 모양·aria-pressed만 바꾸며 일정·업무 데이터와 저장 로직은 건드리지 않습니다.
+function expandPaperIcon(on){
+  const attrs='class="expandPaperGlyph" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"';
+  return on
+    ? `<svg ${attrs}><rect x="5" y="3.5" width="14" height="17" rx="2"/></svg>`
+    : `<svg ${attrs}><path d="M5 10l3-5 5 1 4-2 3 5-1 5 1 4-5 2-4-1-4 1-2-4 1-6z"/><path d="M8 5l3 6-4 5"/><path d="M13 6l-2 5 5 3"/></svg>`;
+}
+function setExpandPaperButtonState(btn,on){
+  if(!btn) return;
+  const want=on?'1':'0';
+  if(btn.dataset.paperState!==want){
+    btn.dataset.paperState=want;
+    const current=btn.querySelector('svg.expandPaperGlyph');
+    if(current) current.outerHTML=expandPaperIcon(on);
+    else btn.insertAdjacentHTML('afterbegin',expandPaperIcon(on));
+  }
+  btn.classList.toggle('is-on',!!on);
+  btn.setAttribute('aria-pressed',on?'true':'false');
+}
+function mobileNonEmptyExpandState(root=document){
+  const sections=[...(root||document).querySelectorAll('.mobileAgendaSection')];
+  const nonEmpty=sections.filter(s=>s.dataset.mobileSectionEmpty!=='1');
+  const collapsed=nonEmpty.filter(s=>s.classList.contains('collapsed')).length;
+  return {nonEmpty:nonEmpty.length,collapsed,on:nonEmpty.length>0&&collapsed===0};
+}
+function syncMobileNonEmptyExpandBtn(root=document){
+  const scope=(root&&root.querySelectorAll)?root:document;
+  const btn=scope.querySelector('.mobileSelectedDayHead .mobileNonEmptyExpandBtn');
+  if(!btn) return;
+  const st=mobileNonEmptyExpandState(scope);
+  setExpandPaperButtonState(btn,st.on);
+  const nextTitle=st.on?'있는 구역 펴짐':'있는 구역 펴기';
+  btn.title=nextTitle;btn.setAttribute('aria-label',nextTitle);
+}
 function expandMobileNonEmptySections(){
   const sections=$$('.mobileAgendaSection');
   if(!sections.length) return;
@@ -4706,6 +4742,7 @@ function expandMobileNonEmptySections(){
     if(key&&mobileSectionIsCollapsed(key,false)){ state.settings.mobileSectionsCollapsed[key]=false; changed=true; }
   }
   if(changed) save();
+  syncMobileNonEmptyExpandBtn(document);
   showAppToast(mobileNonEmptyExpandMessage(nonEmpty.length,emptyCollapsed.length,'일정'));
 }
 function isMobileSchedule(){ return window.matchMedia('(max-width:760px)').matches; }
@@ -4810,7 +4847,8 @@ function renderMobileSchedule(days,map){
   for(const root of topLevelCals()) if(laneCalendarMembers(root,visibleIds).length) sections+=mobileRootSectionHtml(selected,root,es,visibleIds);
   const dow=d.getDay();
   $('#main').className='mobileScheduleView';
-  $('#main').innerHTML=`${mobileWeekStripHtml(days,map)}<div class="mobileSelectedDayHead"><div><b>${d.getMonth()+1}월 ${d.getDate()}일 ${['일','월','화','수','목','금','토'][dow]}요일</b>${h?`<small class="${holidayClass(selected)}">${esc(h)}</small>`:''}${selectedDdayMarkerHtml(selected,'mobileSelectedDday')}</div><span class="mobileDayTotal">${esc(dayMeta)}</span><button type="button" class="mobileDiaryBtn ${hasDiary?'hasDiary':''}" data-diarydate="${selected}" title="${hasDiary?'다이어리 보기 · 작성됨':'다이어리 작성 · 미작성'}" aria-label="${hasDiary?'다이어리 작성됨':'다이어리 미작성'}">${diaryIconHtml(hasDiary)}</button><button type="button" class="mobileNonEmptyExpandBtn" data-mobile-expand-nonempty title="있는 구역 펴기" aria-label="있는 구역 펴기"><svg class="mobileNonEmptyExpandGlyph" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 9l5-5 5 5"/><path d="M7 15l5 5 5-5"/></svg></button><button type="button" class="mobileAddEvent" data-mobile-add="${selected}" aria-label="일정 추가">＋</button></div><div class="mobileAgenda" data-mobile-day-detail="1">${sections}</div>`;
+  $('#main').innerHTML=`${mobileWeekStripHtml(days,map)}<div class="mobileSelectedDayHead"><div><b>${d.getMonth()+1}월 ${d.getDate()}일 ${['일','월','화','수','목','금','토'][dow]}요일</b>${h?`<small class="${holidayClass(selected)}">${esc(h)}</small>`:''}${selectedDdayMarkerHtml(selected,'mobileSelectedDday')}</div><span class="mobileDayTotal">${esc(dayMeta)}</span><button type="button" class="mobileDiaryBtn ${hasDiary?'hasDiary':''}" data-diarydate="${selected}" title="${hasDiary?'다이어리 보기 · 작성됨':'다이어리 작성 · 미작성'}" aria-label="${hasDiary?'다이어리 작성됨':'다이어리 미작성'}">${diaryIconHtml(hasDiary)}</button><button type="button" class="mobileNonEmptyExpandBtn" data-mobile-expand-nonempty title="있는 구역 펴기" aria-label="있는 구역 펴기" aria-pressed="false">${expandPaperIcon(false)}</button><button type="button" class="mobileAddEvent" data-mobile-add="${selected}" aria-label="일정 추가">＋</button></div><div class="mobileAgenda" data-mobile-day-detail="1">${sections}</div>`;
+  syncMobileNonEmptyExpandBtn($('#main'));
   bindItems();
   $$('.mobileDayTab').forEach(btn=>btn.onclick=()=>{ mobileSelectedDate=btn.dataset.mobileDate; render(); });
   $$('.mobileAgendaHead').forEach(btn=>btn.onclick=()=>{
@@ -4823,11 +4861,13 @@ function renderMobileSchedule(days,map){
       section.classList.toggle('collapsed',collapsed);
       btn.setAttribute('aria-expanded',String(!collapsed));
       const glyph=btn.querySelector('em'); if(glyph) glyph.textContent=collapsed?'▸':'▾';
+      syncMobileNonEmptyExpandBtn($('#main'));
       return;
     }
     state.settings.mobileSectionsCollapsed=state.settings.mobileSectionsCollapsed||{};
     state.settings.mobileSectionsCollapsed[key]=!mobileSectionIsCollapsed(key,false);
     save();
+    syncMobileNonEmptyExpandBtn($('#main'));
   });
   $('.mobileNonEmptyExpandBtn')?.addEventListener('click',expandMobileNonEmptySections);
   $('.mobileAddEvent')?.addEventListener('click',()=>openEvent(selected));
@@ -6351,6 +6391,7 @@ function wmRememberDisclosureToggle(event){
   if(details?.matches?.('details[data-wm-fold-key]')){
     // Initial DOM insertion can emit a toggle event: only a real summary click records a preference.
     if(details.open)wmFitNote(details.querySelector('[data-wm-note]'));
+    syncWorkMemoExpandBtn(details.closest('.wmDayCard'));
   }
 }
 // toggle 이벤트는 버블링하지 않으므로 캡처 단계에서 처리합니다.
@@ -6455,7 +6496,7 @@ function workMemoDayCard(date){
     return `<details class="wmSection wmSection-${kind}" data-wm-section="${kind}" data-wm-fold-key="${esc(foldKey)}" data-wm-fold-count="${items.length}"${wmFoldOpenForCount(foldKey,items.length)}><summary class="wmSectionTitle">${title} <b title="${esc(stat.description||stat.label)}">${esc(stat.label)}</b></summary>${list(items)}</details>`;
   }).join('');
   return `<article class="wmDayCard ${today?'wmTodayCard':''}" data-wm-date="${date}">
-    ${isTodayWorkPopup?wmCompactToolbar(date,combined,dayStats,today):`<div class="wmDayHead"><div><strong>${Number(date.slice(5,7))}/${Number(date.slice(8,10))} <span>(${wd})</span></strong>${today?'<em>오늘</em>':''}</div><div class="wmDayHeadActions">${isTodayWorkPopup?`<button type="button" class="wmCompactNav" data-wm-compact-prev aria-label="이전 날짜">‹</button><input class="wmCompactDate" type="date" data-wm-compact-date value="${date}" aria-label="업무 날짜 선택"><button type="button" class="wmCompactNav" data-wm-compact-next aria-label="다음 날짜">›</button>`:''}<span class="wmDayStatusActions"><small>${esc(dayStats.label)}</small><button type="button" class="wmCombinedToggle ${combined?'active':''}" data-wm-combined-toggle="${date}" aria-pressed="${combined}" title="${combined?'일·주·월·추가업무 분류별 보기':'일·주·월·추가업무를 한 목록에서 순서대로 보기'}">${combined?'분류 보기':'통합 보기'}</button>${!isTodayWorkPopup?`<button type="button" data-wm-popout="${date}" title="${esc(workMemoShortDate(date))} 업무를 별도 창에서 보기">↗ 팝업</button>`:''}</span><button type="button" class="wmNonEmptyExpandBtn" data-wm-expand-nonempty="${date}" title="업무가 있는 구역을 모두 펴요" aria-label="업무 있는 구역 모두 펴기">있는 구역 펴기</button></div></div>`}
+    ${isTodayWorkPopup?wmCompactToolbar(date,combined,dayStats,today):`<div class="wmDayHead"><div><strong>${Number(date.slice(5,7))}/${Number(date.slice(8,10))} <span>(${wd})</span></strong>${today?'<em>오늘</em>':''}</div><div class="wmDayHeadActions">${isTodayWorkPopup?`<button type="button" class="wmCompactNav" data-wm-compact-prev aria-label="이전 날짜">‹</button><input class="wmCompactDate" type="date" data-wm-compact-date value="${date}" aria-label="업무 날짜 선택"><button type="button" class="wmCompactNav" data-wm-compact-next aria-label="다음 날짜">›</button>`:''}<span class="wmDayStatusActions"><small>${esc(dayStats.label)}</small><button type="button" class="wmCombinedToggle ${combined?'active':''}" data-wm-combined-toggle="${date}" aria-pressed="${combined}" title="${combined?'일·주·월·추가업무 분류별 보기':'일·주·월·추가업무를 한 목록에서 순서대로 보기'}">${combined?'분류 보기':'통합 보기'}</button>${!isTodayWorkPopup?`<button type="button" data-wm-popout="${date}" title="${esc(workMemoShortDate(date))} 업무를 별도 창에서 보기">↗ 팝업</button>`:''}</span><button type="button" class="wmNonEmptyExpandBtn" data-wm-expand-nonempty="${date}" title="업무가 있는 구역을 모두 펴요" aria-label="업무 있는 구역 모두 펴기" aria-pressed="false">${expandPaperIcon(false)}<span class="wmNonEmptyExpandLabel">있는 구역 펴기</span></button></div></div>`}
     <div class="wmDayScroll">${isTodayWorkPopup?'':`<div class="wmDayActions wmDayActionPair"><button type="button" data-wm-missed-toggle="${date}" class="${workMemoMissedDates.has(date)?'active':''}">전날 못한 일 ${workMemoMissedDates.has(date)?'접기':'불러오기'}</button><button type="button" class="wmCreateAction" data-wm-create="${date}" title="전달 · 일 · 주 · 월 · 추가업무 등록">＋ 업무 등록</button></div><div class="wmDayViewLine"><div class="wmInfo" data-wm-info="${date}">아도라블 일정 자동 연동 · 캘린더와 업무 화면에서 등록·수정 가능</div></div>`}
     ${missed}
     ${sections}
@@ -6466,9 +6507,33 @@ function workMemoDayCard(date){
 // v2.196 · 업무 메모 '있는 구역 펴기' — 업무/메모가 1건 이상 있는 구역(납부일정·전달사항·
 // 일업무·주업무·월업무·추가업무·메모·전날 미완료)만 모두 펼치고 0건 구역은 접힌 상태를 유지합니다.
 // 접기/펴기는 기존 wmDisclosureStates와 같은 화면 상태 메모리에만 기록합니다(데이터·Firebase 무변경).
+function workMemoExpandSections(card){
+  return card?[...card.querySelectorAll('details.wmSection[data-wm-fold-key], details.wmMissedArea[data-wm-fold-key]')]:[];
+}
+// v2.201 · 업무 메모 '있는 구역 펴기' 버튼 상태를 실제 details 열림 상태에서 계산합니다.
+// 업무/메모가 있는 구역이 1건 이상이고 그 구역이 모두 펼쳐졌을 때만 켜짐(깨끗한 펴진 종이)입니다.
+function workMemoNonEmptyExpandState(card){
+  const sections=workMemoExpandSections(card);
+  let nonEmpty=0,collapsed=0;
+  for(const d of sections){
+    const count=d.dataset.wmFoldCount!==undefined?Number(d.dataset.wmFoldCount)||0:d.querySelectorAll('.wmMissed').length;
+    if(count>0){ nonEmpty++; if(!d.open) collapsed++; }
+  }
+  return {nonEmpty,collapsed,on:nonEmpty>0&&collapsed===0};
+}
+function syncWorkMemoExpandBtn(card){
+  if(!card) return;
+  const btn=card.querySelector('.wmNonEmptyExpandBtn'); if(!btn) return;
+  const st=workMemoNonEmptyExpandState(card);
+  setExpandPaperButtonState(btn,st.on);
+  const label=btn.querySelector('.wmNonEmptyExpandLabel');
+  if(label) label.textContent=st.on?'있는 구역 펴짐':'있는 구역 펴기';
+  btn.title=st.on?'업무가 있는 구역이 모두 펴져 있어요':'업무가 있는 구역을 모두 펴요';
+  btn.setAttribute('aria-label',st.on?'업무 있는 구역 모두 펴짐':'업무 있는 구역 모두 펴기');
+}
 function expandWorkMemoNonEmptySections(card){
   if(!card) return;
-  const sections=[...card.querySelectorAll('details.wmSection[data-wm-fold-key], details.wmMissedArea[data-wm-fold-key]')];
+  const sections=workMemoExpandSections(card);
   let nonEmpty=0,emptyCollapsed=0;
   for(const d of sections){
     const key=d.dataset.wmFoldKey;
@@ -6483,6 +6548,7 @@ function expandWorkMemoNonEmptySections(card){
       }
     }else if(!d.open) emptyCollapsed++;
   }
+  syncWorkMemoExpandBtn(card);
   showAppToast(mobileNonEmptyExpandMessage(nonEmpty,emptyCollapsed,'업무'));
 }
 function renderWorkMemoPanel(){
@@ -6507,6 +6573,7 @@ function renderWorkMemoPanel(){
   wmRenderDatePicker();
   workMemoMissedByDate.clear();
   $('#wmBoard').innerHTML=dates.map(workMemoDayCard).join('');
+  board?.querySelectorAll('.wmDayCard').forEach(syncWorkMemoExpandBtn);
   board?.querySelectorAll('details[open] [data-wm-note]').forEach(wmFitNote);
   const settings=$('#wmDailySettings');settings.classList.toggle('hidden',!workMemoSettingsShown);
   if(workMemoSettingsShown)settings.innerHTML=workMemoDailySettingsHtml();
@@ -9312,7 +9379,7 @@ function downloadBackup(){
   const now=new Date();
   const payload={
     type:'my-calendar-backup',
-    appVersion:'2.200',
+    appVersion:'2.201',
     exportedAt:now.toISOString(),
     accountEmail:currentUser.email||'',
     state
