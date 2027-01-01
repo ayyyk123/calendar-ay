@@ -1,6 +1,6 @@
-import { initPrivacyLock } from './privacy-lock.js?v=2.201';
-import { createTimetableFeature, defaultTimetable, normalizeTimetable } from './timetable.js?v=2.201';
-import { createEventPhotoManager, normalizeEventPhotos } from './event-photos.js?v=2.201';
+import { initPrivacyLock } from './privacy-lock.js?v=2.202';
+import { createTimetableFeature, defaultTimetable, normalizeTimetable } from './timetable.js?v=2.202';
+import { createEventPhotoManager, normalizeEventPhotos } from './event-photos.js?v=2.202';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
 import {
   getAuth, setPersistence, browserLocalPersistence, onAuthStateChanged,
@@ -95,7 +95,7 @@ function normalizeHeaderGoalColors(raw,goalCount){
 }
 
 const defaultState = () => ({
-  version: '2.201',
+  version: '2.202',
   calendars: [
     {id:'work',name:'아도라블',color:'#bfe8c9',order:1,period:'오전',capacity:5,capacityUnknown:false,capacityByDay:Object.fromEntries([0,1,2,3,4,5,6].map(d=>[d,{hours:d===0||d===6?0:5,unknown:false}])),parentId:''},
     {id:'personal',name:'개인업무',color:'#d9d9d9',order:2,period:'오후',capacity:3,capacityUnknown:false,capacityByDay:Object.fromEntries([0,1,2,3,4,5,6].map(d=>[d,{hours:d===0||d===6?0:3,unknown:false}])),parentId:''},
@@ -455,7 +455,7 @@ function normalizeState(raw){
     }
   });
   return {
-    version: '2.201',
+    version: '2.202',
     calendars,
     timetable: normalizeTimetable(s.timetable),
     trash: Array.isArray(s.trash) ? s.trash.filter(x=>x && x.id && x.type && x.title && x.deletedAt).slice(0,50).map(x=>({...x})) : [],
@@ -6496,7 +6496,7 @@ function workMemoDayCard(date){
     return `<details class="wmSection wmSection-${kind}" data-wm-section="${kind}" data-wm-fold-key="${esc(foldKey)}" data-wm-fold-count="${items.length}"${wmFoldOpenForCount(foldKey,items.length)}><summary class="wmSectionTitle">${title} <b title="${esc(stat.description||stat.label)}">${esc(stat.label)}</b></summary>${list(items)}</details>`;
   }).join('');
   return `<article class="wmDayCard ${today?'wmTodayCard':''}" data-wm-date="${date}">
-    ${isTodayWorkPopup?wmCompactToolbar(date,combined,dayStats,today):`<div class="wmDayHead"><div><strong>${Number(date.slice(5,7))}/${Number(date.slice(8,10))} <span>(${wd})</span></strong>${today?'<em>오늘</em>':''}</div><div class="wmDayHeadActions">${isTodayWorkPopup?`<button type="button" class="wmCompactNav" data-wm-compact-prev aria-label="이전 날짜">‹</button><input class="wmCompactDate" type="date" data-wm-compact-date value="${date}" aria-label="업무 날짜 선택"><button type="button" class="wmCompactNav" data-wm-compact-next aria-label="다음 날짜">›</button>`:''}<span class="wmDayStatusActions"><small>${esc(dayStats.label)}</small><button type="button" class="wmCombinedToggle ${combined?'active':''}" data-wm-combined-toggle="${date}" aria-pressed="${combined}" title="${combined?'일·주·월·추가업무 분류별 보기':'일·주·월·추가업무를 한 목록에서 순서대로 보기'}">${combined?'분류 보기':'통합 보기'}</button>${!isTodayWorkPopup?`<button type="button" data-wm-popout="${date}" title="${esc(workMemoShortDate(date))} 업무를 별도 창에서 보기">↗ 팝업</button>`:''}</span><button type="button" class="wmNonEmptyExpandBtn" data-wm-expand-nonempty="${date}" title="업무가 있는 구역을 모두 펴요" aria-label="업무 있는 구역 모두 펴기" aria-pressed="false">${expandPaperIcon(false)}<span class="wmNonEmptyExpandLabel">있는 구역 펴기</span></button></div></div>`}
+    ${isTodayWorkPopup?wmCompactToolbar(date,combined,dayStats,today):`<div class="wmDayHead"><div><strong>${Number(date.slice(5,7))}/${Number(date.slice(8,10))} <span>(${wd})</span></strong>${today?'<em>오늘</em>':''}</div><div class="wmDayHeadActions">${isTodayWorkPopup?`<button type="button" class="wmCompactNav" data-wm-compact-prev aria-label="이전 날짜">‹</button><input class="wmCompactDate" type="date" data-wm-compact-date value="${date}" aria-label="업무 날짜 선택"><button type="button" class="wmCompactNav" data-wm-compact-next aria-label="다음 날짜">›</button>`:''}<span class="wmDayStatusActions"><small>${esc(dayStats.label)}</small><button type="button" class="wmCombinedToggle ${combined?'active':''}" data-wm-combined-toggle="${date}" aria-pressed="${combined}" title="${combined?'일·주·월·추가업무 분류별 보기':'일·주·월·추가업무를 한 목록에서 순서대로 보기'}">${combined?'분류 보기':'통합 보기'}</button>${!isTodayWorkPopup?`<button type="button" data-wm-popout="${date}" title="${esc(workMemoShortDate(date))} 업무를 별도 창에서 보기">↗ 팝업</button>`:''}</span><button type="button" class="wmNonEmptyExpandBtn" data-wm-expand-nonempty="${date}" title="업무가 있는 구역을 모두 펴요" aria-label="업무 있는 구역 모두 펴기" aria-pressed="false">${expandPaperIcon(false)}</button></div></div>`}
     <div class="wmDayScroll">${isTodayWorkPopup?'':`<div class="wmDayActions wmDayActionPair"><button type="button" data-wm-missed-toggle="${date}" class="${workMemoMissedDates.has(date)?'active':''}">전날 못한 일 ${workMemoMissedDates.has(date)?'접기':'불러오기'}</button><button type="button" class="wmCreateAction" data-wm-create="${date}" title="전달 · 일 · 주 · 월 · 추가업무 등록">＋ 업무 등록</button></div><div class="wmDayViewLine"><div class="wmInfo" data-wm-info="${date}">아도라블 일정 자동 연동 · 캘린더와 업무 화면에서 등록·수정 가능</div></div>`}
     ${missed}
     ${sections}
@@ -6526,8 +6526,8 @@ function syncWorkMemoExpandBtn(card){
   const btn=card.querySelector('.wmNonEmptyExpandBtn'); if(!btn) return;
   const st=workMemoNonEmptyExpandState(card);
   setExpandPaperButtonState(btn,st.on);
-  const label=btn.querySelector('.wmNonEmptyExpandLabel');
-  if(label) label.textContent=st.on?'있는 구역 펴짐':'있는 구역 펴기';
+  // v2.202 · 버튼에 보이는 글씨(있는 구역 펴기/펴짐)를 없애고 종이 아이콘만 표시합니다.
+  // 상태 안내는 title·aria-label·aria-pressed로만 남깁니다.
   btn.title=st.on?'업무가 있는 구역이 모두 펴져 있어요':'업무가 있는 구역을 모두 펴요';
   btn.setAttribute('aria-label',st.on?'업무 있는 구역 모두 펴짐':'업무 있는 구역 모두 펴기');
 }
@@ -9379,7 +9379,7 @@ function downloadBackup(){
   const now=new Date();
   const payload={
     type:'my-calendar-backup',
-    appVersion:'2.201',
+    appVersion:'2.202',
     exportedAt:now.toISOString(),
     accountEmail:currentUser.email||'',
     state
