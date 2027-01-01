@@ -1,6 +1,6 @@
-import { initPrivacyLock } from './privacy-lock.js?v=2.203';
-import { createTimetableFeature, defaultTimetable, normalizeTimetable } from './timetable.js?v=2.203';
-import { createEventPhotoManager, normalizeEventPhotos } from './event-photos.js?v=2.203';
+import { initPrivacyLock } from './privacy-lock.js?v=2.204';
+import { createTimetableFeature, defaultTimetable, normalizeTimetable } from './timetable.js?v=2.204';
+import { createEventPhotoManager, normalizeEventPhotos } from './event-photos.js?v=2.204';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
 import {
   getAuth, setPersistence, browserLocalPersistence, onAuthStateChanged,
@@ -95,7 +95,7 @@ function normalizeHeaderGoalColors(raw,goalCount){
 }
 
 const defaultState = () => ({
-  version: '2.203',
+  version: '2.204',
   calendars: [
     {id:'work',name:'아도라블',color:'#bfe8c9',order:1,period:'오전',capacity:5,capacityUnknown:false,capacityByDay:Object.fromEntries([0,1,2,3,4,5,6].map(d=>[d,{hours:d===0||d===6?0:5,unknown:false}])),parentId:''},
     {id:'personal',name:'개인업무',color:'#d9d9d9',order:2,period:'오후',capacity:3,capacityUnknown:false,capacityByDay:Object.fromEntries([0,1,2,3,4,5,6].map(d=>[d,{hours:d===0||d===6?0:3,unknown:false}])),parentId:''},
@@ -455,7 +455,7 @@ function normalizeState(raw){
     }
   });
   return {
-    version: '2.203',
+    version: '2.204',
     calendars,
     timetable: normalizeTimetable(s.timetable),
     trash: Array.isArray(s.trash) ? s.trash.filter(x=>x && x.id && x.type && x.title && x.deletedAt).slice(0,50).map(x=>({...x})) : [],
@@ -4994,19 +4994,15 @@ function normalizeUnifiedCalendarDays(raw){
   }
   return out;
 }
+// v2.204: 통합 보기는 '주' 버튼을 한 번 더 눌러 들어가는 주 전용 보기입니다.
+// (일·월 등 다른 보기에서는 항상 기본 보기로 돌아옵니다.)
 function isUnifiedCalendarView(){
-  return (view==='day'||view==='week')&&!!state.settings.unifiedCalendar;
+  return view==='week'&&!!state.settings.unifiedCalendar;
 }
 function updateUnifiedCalendarControls(){
-  const available=view==='day'||view==='week';
   const enabled=isUnifiedCalendarView();
-  const toggle=$('#unifiedCalendarToggle'),split=$('#unifiedCalendarSplit');
-  if(!toggle||!split)return;
-  toggle.hidden=!available;
-  toggle.classList.toggle('active',enabled);
-  toggle.title=enabled?'분류보기로 전환':'통합보기로 전환';
-  toggle.setAttribute('aria-label',toggle.title);
-  toggle.setAttribute('aria-pressed',String(enabled));
+  const split=$('#unifiedCalendarSplit');
+  if(!split)return;
   split.hidden=!enabled;
   const divided=!!state.settings.unifiedCalendarSplit;
   split.classList.toggle('active',divided);
@@ -5014,11 +5010,6 @@ function updateUnifiedCalendarControls(){
   split.setAttribute('aria-label',split.title);
   split.setAttribute('aria-pressed',String(divided));
 }
-$('#unifiedCalendarToggle').onclick=()=>{
-  if(view!=='day'&&view!=='week')return;
-  state.settings.unifiedCalendar=!state.settings.unifiedCalendar;
-  save();
-};
 $('#unifiedCalendarSplit').onclick=()=>{
   if(!isUnifiedCalendarView())return;
   state.settings.unifiedCalendarSplit=!state.settings.unifiedCalendarSplit;
@@ -7156,6 +7147,10 @@ window.addEventListener('storage',e=>{
 function render(forceStartup=false){
   // Avoid constructing hidden calendar DOM before the authenticated server state is ready.
   if(document.documentElement.dataset.startupLoading && forceStartup!==true)return;
+  // v2.204: 통합 보기는 '주' 버튼 토글로만 들어가는 주 전용 보기입니다.
+  // 다른 보기로 나가면 기본(분류 보기)으로 돌아오고, 주 기본화면은 항상 상세 구역형으로 보여 줍니다.
+  if(view!=='week'&&state.settings.unifiedCalendar)state.settings.unifiedCalendar=false;
+  if(view==='week'&&state.settings.weekViewMode==='compact')state.settings.weekViewMode='detailed';
   renderHeaderGoals();
   const sidebar=$('#sidebar'), main=$('#main');
   const keep={sidebarTop:sidebar?.scrollTop||0,sidebarLeft:sidebar?.scrollLeft||0,mainTop:main?.scrollTop||0,mainLeft:main?.scrollLeft||0};
@@ -7166,10 +7161,11 @@ function render(forceStartup=false){
   updateMonthCommonToggle();
   const weekBtn=$('.primaryViewButtons [data-view="week"]');
   if(weekBtn){
-    const compact=state.settings?.weekViewMode==='compact';
-    weekBtn.title=isUnifiedCalendarView()?'주 보기 · 통합':view==='week' ? `주 보기 · 다시 누르면 ${compact?'상세 구역형':'간결 달력형'}으로 전환` : `주 보기 (${compact?'간결 달력형':'상세 구역형'})`;
+    const unified=isUnifiedCalendarView();
+    weekBtn.title=unified?'주 보기 · 통합 (다시 누르면 분류 보기)':view==='week'?'주 보기 · 분류 (다시 누르면 통합 보기)':'주 보기 (분류 보기)';
     weekBtn.setAttribute('aria-label',weekBtn.title);
-    weekBtn.classList.toggle('weekCompactActive',view==='week'&&compact&&!isUnifiedCalendarView());
+    weekBtn.setAttribute('aria-pressed',String(unified));
+    weekBtn.classList.toggle('weekUnifiedActive',unified);
   }
   const viewSwitch=$('#diaryMainShortcut');
   if(viewSwitch){
@@ -9061,13 +9057,26 @@ function toggleCurrentViewMenu(force,anchor=null){
 }
 function activateViewButton(next){
   setCurrentViewMenu(false);
-  if(next==='week' && view==='week' && !isMobileSchedule() && !isUnifiedCalendarView()){
-    state.settings.weekViewMode=state.settings.weekViewMode==='compact'?'detailed':'compact';
-    lastScheduleView='week';
+  if(next==='week'){
+    if(view==='week'){
+      // v2.204: '주' 한 번 더 → 통합 보기(순서 변경 포함), 다시 한 번 → 주 기본화면(분류 보기)
+      state.settings.unifiedCalendar=!isUnifiedCalendarView();
+      state.settings.weekViewMode='detailed';
+      lastScheduleView='week';
+      save();
+      return;
+    }
+    // 일·월·다른 보기에서 주로 들어올 때는 항상 주 기본화면(분류 보기)으로
+    state.settings.unifiedCalendar=false;
+    state.settings.weekViewMode='detailed';
+    view='week'; lastScheduleView='week';
     save();
     return;
   }
-  view=next; if(view!=='diary') lastScheduleView=view; render();
+  const wasUnified=!!state.settings.unifiedCalendar;
+  view=next; if(view!=='diary') lastScheduleView=view;
+  if(wasUnified){ state.settings.unifiedCalendar=false; save(); return; }
+  render();
 }
 function autoFitFromViewButton(next){
   if(isUnifiedCalendarView()){
@@ -9394,7 +9403,7 @@ function downloadBackup(){
   const now=new Date();
   const payload={
     type:'my-calendar-backup',
-    appVersion:'2.203',
+    appVersion:'2.204',
     exportedAt:now.toISOString(),
     accountEmail:currentUser.email||'',
     state

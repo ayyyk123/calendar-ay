@@ -2019,7 +2019,7 @@ body.calendarEventDragging .multiLaneWeekLabel::after{content:' · 다른 주 �
 .multiCompactView.weeks1 .itemTitle{font-size:10px!important;line-height:20px!important}
 .multiCompactView.weeks1 .multiCompactDate{height:21px;min-height:21px;font-size:10px;line-height:21px}
 .multiCompactView.weeks1 .multiCompactDate>b{font-size:9px}
-.views [data-view="week"].weekCompactActive{box-shadow:inset 0 -2px 0 currentColor}
+.views [data-view="week"].weekUnifiedActive{box-shadow:inset 0 -2px 0 currentColor}
 .scheduleLaneCell,.dayResizableSection{cursor:default}
 
 
@@ -2526,7 +2526,7 @@ body.calendarEventDragging .multiLaneWeekLabel::after{content:' · 다른 주 �
 .primaryViewButtons{display:inline-flex;align-items:center;gap:4px}
 .primaryViewBtn{height:36px;min-width:44px;padding:0 11px;font-weight:500;white-space:nowrap;border-radius:7px}
 .primaryViewBtn.on{background:#222;color:#fff;border-color:#222}
-.primaryViewBtn.weekCompactActive{box-shadow:inset 0 -2px 0 currentColor}
+.primaryViewBtn.weekUnifiedActive{box-shadow:inset 0 -2px 0 currentColor}
 .currentViewMenu{left:0;right:auto;top:calc(100% + 6px);min-width:72px}
 .currentViewMenu::before{left:calc(var(--view-menu-anchor,26px) - 4px);right:auto}
 @media(max-width:760px){
@@ -5028,7 +5028,7 @@ body:not(.todayWorkPopup)>header.calendarHeader .primaryViewButtons{display:inli
 body:not(.todayWorkPopup)>header.calendarHeader .primaryViewBtn{display:inline-flex!important;align-items:center!important;justify-content:center!important;flex:0 0 25px!important;width:25px!important;min-width:25px!important;max-width:25px!important;height:28px!important;min-height:28px!important;padding:0!important;margin:0!important;line-height:1!important;border:0!important;border-right:1px solid #c9c9c9!important;border-radius:0!important;background:#fff!important;color:#202020!important;font-size:12px!important;font-weight:500!important;box-shadow:none!important;white-space:nowrap!important}
 body:not(.todayWorkPopup)>header.calendarHeader .primaryViewBtn:last-child{border-right:0!important}
 body:not(.todayWorkPopup)>header.calendarHeader .primaryViewBtn.on{background:#6758e9!important;color:#fff!important;border-color:#6758e9!important}
-body:not(.todayWorkPopup)>header.calendarHeader .primaryViewBtn.weekCompactActive{box-shadow:inset 0 -2px 0 currentColor!important}
+body:not(.todayWorkPopup)>header.calendarHeader .primaryViewBtn.weekUnifiedActive{box-shadow:inset 0 -2px 0 currentColor!important}
 body:not(.todayWorkPopup)>header.calendarHeader .primaryViewBtn svg{display:block;flex:none}
 body:not(.todayWorkPopup)>header.calendarHeader #workMemoOpenBtn{display:inline-flex!important;align-items:center!important;justify-content:center!important;gap:3px!important;flex:0 0 auto!important;min-width:55px!important;width:auto!important;max-width:none!important;height:29px!important;min-height:29px!important;padding:0 6px!important;margin:0!important;white-space:nowrap!important;font-size:12px!important}
 .calendarHeader .calendarStatusRow{grid-area:status;display:flex;align-items:center;justify-content:flex-end;gap:4px;min-width:0;white-space:nowrap}
